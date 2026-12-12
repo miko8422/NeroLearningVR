@@ -1,0 +1,19 @@
+{
+  "name": "unlimited-void-webxr",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Jujutsu Kaisen Unlimited Void (Domain Expansion) WebXR starter demo for PICO Space",
+  "scripts": {
+    "dev": "vite",
+    "dev:lan": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0"
+  }
+}

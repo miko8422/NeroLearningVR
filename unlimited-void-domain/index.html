@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Domain Expansion — Unlimited Void (WebXR Starter)</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="xr-canvas"></canvas>
+
+    <!-- Minimal HUD overlay for desktop preview (hidden automatically inside VR/AR sessions) -->
+    <div id="hud">
+      <header class="hud-top">
+        <div class="title-card">
+          <div class="eyebrow">WEBXR STARTER // PICO SPACE</div>
+          <h1>Unlimited Void <span class="jp">無量空処</span></h1>
+        </div>
+
+        <div class="status-group">
+          <div class="status-pill" id="state-pill">
+            <span class="dot" id="state-dot"></span>
+            <span id="state-label">REALITY (PASSTHROUGH PREVIEW)</span>
+          </div>
+          <button id="audio-btn" class="icon-btn" title="Toggle Sound (M)" aria-label="Toggle Sound">
+            <span id="audio-icon">🔊</span>
+          </button>
+          <button id="debug-btn" class="icon-btn" title="Toggle Game Loop Inspector (D)" aria-label="Toggle Inspector">
+            ⚙
+          </button>
+        </div>
+      </header>
+
+      <!-- Collapsible Game Dev Telemetry Panel -->
+      <aside id="inspector" class="inspector hidden">
+        <div class="inspector-title">GAME LOOP INSPECTOR</div>
+        <div class="inspector-row"><span>State</span><strong id="dbg-state">REALITY</strong></div>
+        <div class="inspector-row"><span>Barrier</span><strong id="dbg-barrier">0.00</strong></div>
+        <div class="inspector-row"><span>Void Blend</span><strong id="dbg-void">0.00</strong></div>
+        <div class="inspector-row"><span>FPS</span><strong id="dbg-fps">--</strong></div>
+        <div class="inspector-row"><span>XR Session</span><strong id="dbg-xr">Desktop Preview</strong></div>
+        <div class="inspector-note">
+          v1 Trigger: Button / Space / XR Trigger<br />
+          v2 Hook: 25-Joint Hand Sign + Position + Voice
+        </div>
+      </aside>
+
+      <!-- Bottom Controls -->
+      <footer class="hud-bottom">
+        <div class="cta-row">
+          <button id="expand-btn" class="primary-btn">
+            <span class="btn-ring"></span>
+            <span id="expand-btn-text">Domain Expansion</span>
+            <span class="kbd">Space</span>
+          </button>
+          <button id="xr-btn" class="secondary-btn" disabled>Checking WebXR...</button>
+        </div>
+        <p class="hint">
+          Drag to look around · Scroll to zoom · <kbd>Space</kbd> Expand / Release · <kbd>R</kbd> Reset view · <kbd>M</kbd> Mute
+        </p>
+      </footer>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

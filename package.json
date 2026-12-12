@@ -1,0 +1,12 @@
+{
+  "name": "nero-learning-vr",
+  "private": true,
+  "version": "1.0.0",
+  "description": "NeroLearningVR — Spatial Computing, WebXR, and AI-Driven VR Experiments for PICO Space Pro",
+  "scripts": {
+    "dev": "npm --prefix unlimited-void-domain run dev",
+    "dev:lan": "npm --prefix unlimited-void-domain run dev:lan",
+    "build": "npm --prefix unlimited-void-domain run build",
+    "preview": "npm --prefix unlimited-void-domain run preview"
+  }
+}

@@ -1,0 +1,27 @@
+# NeroLearningVR
+
+Spatial Computing, WebXR, and AI-driven VR experiments built for **PICO Space Pro (PICO OS 6)**.
+
+## Subprojects
+
+### 1. [`unlimited-void-domain/`](./unlimited-void-domain)
+**Domain Expansion: Unlimited Void (無量空処)** — An interactive WebXR & Mixed Reality (`immersive-ar` passthrough + 25-joint bare-hand tracking) VFX experience built with Three.js, custom GLSL shaders, and procedural Web Audio:
+- **Hyperspace Reality Pullback** & radial speed-line / white-beam saturation
+- **Sakuga Impact Snap** into a distant celestial **Iridescent Black Hole**
+- **3D Sky Calligraphy Brush-Writing & Living Morphing Sumi-e Ink**
+- **Voronoi Shattered-Glass Release** back to reality
+- **PICO Space Pro Ready:** Bare-hand pinch & Gojo single-hand sign tracking over WebXR Hand Input + AR Passthrough
+
+## Quick Start
+
+```bash
+# Run the Unlimited Void WebXR dev server (http://localhost:5173)
+npm run dev
+```
+
+### Testing on Wired PICO Space Pro (USB)
+
+```bash
+adb reverse tcp:5173 tcp:5173
+pico-cli url launch --url http://localhost:5173
+```

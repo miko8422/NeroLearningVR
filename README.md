@@ -16,6 +16,9 @@ Spatial Computing, WebXR, and AI-driven VR experiments built for **PICO Space Pr
 - **Voronoi Shattered-Glass Release** back to reality
 - **PICO Space Pro Ready:** Bare-hand pinch & Gojo single-hand sign tracking over WebXR Hand Input + AR Passthrough
 
+### 2. [`kei-spatial-agent/`](./kei-spatial-agent)
+**Kei Spatial Agent (VRM 1.0 WebXR Desk Companion)** — Interactive 3D spatial AI assistant teaching bone-attached Hitbox Colliders, Raycasting, VRM 1.0 Skeletal Animation & SpringBone physics, Multi-Surface Spatial Placement (Pet, Poke, Collar-Lift Drag & Drop), and Diegetic 3D Chat Bubbles with real-time `A/I/U/E/O` vowel lip-sync.
+
 ## Quick Start
 
 ```bash

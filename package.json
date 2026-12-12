@@ -7,7 +7,9 @@
     "dev": "npm --prefix unlimited-void-domain run dev",
     "dev:lan": "npm --prefix unlimited-void-domain run dev:lan",
     "dev:wifi": "npm --prefix unlimited-void-domain run dev:wifi",
+    "dev:kei": "npm --prefix kei-spatial-agent run dev",
     "build": "npm --prefix unlimited-void-domain run build",
+    "build:kei": "npm --prefix kei-spatial-agent run build",
     "preview": "npm --prefix unlimited-void-domain run preview"
   }
 }

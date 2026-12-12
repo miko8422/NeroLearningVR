@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kei Spatial Agent — VRM 1.0 WebXR Companion</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="xr-canvas"></canvas>
+
+    <!-- Drag-and-drop overlay when dragging custom .vrm files onto the window -->
+    <div id="drop-overlay" class="drop-overlay hidden">
+      <div class="drop-box">Drop <strong>.vrm</strong> avatar file to hot-swap character!</div>
+    </div>
+
+    <div id="hud">
+      <!-- Top Bar -->
+      <header class="hud-top">
+        <div class="title-card">
+          <div class="eyebrow">NEROLEARNINGVR // SUBPROJECT 02</div>
+          <h1>Kei Spatial Agent <span class="sub">VRM 1.0 · WebXR</span></h1>
+        </div>
+
+        <div class="top-controls">
+          <div class="status-pill">
+            <span class="dot" id="state-dot"></span>
+            <span id="state-label">LOADING VRM...</span>
+          </div>
+
+          <button id="chibi-btn" class="chip-btn active" title="Toggle Cute Chibi Proportions">
+            ✨ Chibi: ON
+          </button>
+
+          <button id="collider-btn" class="chip-btn" title="Show/Hide Hitbox Colliders & NavBounds (C)">
+            🎯 Colliders: OFF
+          </button>
+
+          <label class="chip-btn file-label" title="Load custom .vrm model (e.g., Booth Tendō Kei)">
+            📁 Load .VRM
+            <input id="vrm-file-input" type="file" accept=".vrm,.glb" hidden />
+          </label>
+
+          <button id="xr-btn" class="chip-btn xr-chip" disabled>Desktop Mode</button>
+        </div>
+      </header>
+
+      <!-- Side Interaction Guide Card -->
+      <aside class="guide-card">
+        <div class="guide-title">TOUCH &amp; PHYSICS CONTROLS</div>
+        <ul>
+          <li><strong>Pet Head:</strong> Rub cursor back &amp; forth across her head</li>
+          <li><strong>Poke:</strong> Quick click / tap on her body</li>
+          <li><strong>Collar Drag:</strong> Click &amp; drag her onto the <em>Book Stack</em>, <em>Monitor Riser</em>, or <em>High Wall Shelf</em>!</li>
+          <li><strong>Camera:</strong> Right-drag or drag empty space · <kbd>R</kbd> Reset view · <kbd>C</kbd> Hitboxes</li>
+        </ul>
+        <div class="platform-readout">
+          Platform: <strong id="platform-label">Main Desk</strong>
+        </div>
+      </aside>
+
+      <!-- Bottom Action & Voice/Chat Bar -->
+      <footer class="hud-bottom">
+        <div class="quick-row">
+          <button class="pose-btn" data-action="walk">🚶 Roam Surface</button>
+          <button class="pose-btn" data-action="sit">🪑 Sit Down</button>
+          <button class="pose-btn" data-action="vrma">👋 Play .VRMA Clip</button>
+          <span class="divider"></span>
+          <button class="prompt-chip" data-prompt="Status report on my coding sessions!">📊 Session Status</button>
+          <button class="prompt-chip" data-prompt="Give me today's AI research brief.">📰 Morning Brief</button>
+          <button class="prompt-chip" data-prompt="Launch a new Codex session in NeroLearningVR.">🚀 Launch Task</button>
+        </div>
+
+        <form id="chat-form" class="chat-bar" autocomplete="off">
+          <button type="button" id="mic-btn" class="mic-btn" title="Speak with Microphone">🎙️</button>
+          <input
+            id="chat-input"
+            type="text"
+            placeholder="Talk to Kei (triggers 3D chat bubble + vowel lip-sync)..."
+          />
+          <button type="submit" class="send-btn">Send</button>
+        </form>
+      </footer>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "name": "kei-spatial-agent",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Interactive VRM 1.0 Spatial AI Desk Companion (Pet, Poke, Drag-to-Surface, 3D Chat Bubble) for WebXR & PICO Space Pro",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@pixiv/three-vrm": "^3.3.0",
+    "@pixiv/three-vrm-animation": "^3.3.0",
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-basic-ssl": "^1.2.0",
+    "vite": "^6.2.0"
+  }
+}

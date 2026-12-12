@@ -2,6 +2,10 @@
 
 Spatial Computing, WebXR, and AI-driven VR experiments built for **PICO Space Pro (PICO OS 6)**.
 
+## Learning Notes
+
+- [`LEARNING_NOTES.md`](./LEARNING_NOTES.md) — Summary of 3D, WebXR, shader, and game-dev fundamentals learned in Project 1, plus the 7 interactive simulation pillars targeted for Project 2.
+
 ## Subprojects
 
 ### 1. [`unlimited-void-domain/`](./unlimited-void-domain)

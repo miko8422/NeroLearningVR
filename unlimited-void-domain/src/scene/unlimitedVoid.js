@@ -54,14 +54,101 @@ export function createUnlimitedVoid(textureLoader) {
   splatFlungTex.wrapT = THREE.ClampToEdgeWrapping;
 
   // =========================================================================
-  // 1. PURE SEAMLESS PITCH-BLACK INFINITE VOID DOME (Zero top/bottom pole seam!)
+  // 1. SEAMLESS INFINITE SPACE DOME WITH ZENITH GALAXY & NADIR ABYSS!
+  //    Uses Stereographic 3D Cap Projection `d.xz / (1.0 + abs(d.y))` instead of
+  //    equirectangular UVs — mathematically 100% SEAMLESS at top & bottom poles!
+  //    - Overhead Ceiling (Zenith): Slowly rotating spiral galaxy + soft zero-brush
+  //      liquid-ink mist clouds + astral starlight!
+  //    - Deep Underfoot (Nadir): Sunken mirrored galaxy abyss beneath the wave floor!
   // =========================================================================
-  const spaceMat = new THREE.MeshBasicMaterial({
-    color: 0x020307,
+  const spaceUniforms = {
+    uTime: { value: 0 },
+    uReveal: { value: 0 },
+    uNoiseTex: { value: inkDissolveTex },
+  };
+
+  const spaceMat = new THREE.ShaderMaterial({
+    uniforms: spaceUniforms,
     side: THREE.BackSide,
     depthWrite: false,
+    vertexShader: /* glsl */ `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uReveal;
+      uniform sampler2D uNoiseTex;
+      varying vec3 vDir;
+
+      mat2 rot2(float a) {
+        float c = cos(a), s = sin(a);
+        return mat2(c, -s, s, c);
+      }
+
+      // Seamless spiral galaxy + soft swirling cosmic ink-mist (NO brush strokes, ZERO pole seam!)
+      vec3 renderPolarGalaxy(vec2 capPos, float t, float intensityScale) {
+        float r = length(capPos);
+        float ang = atan(capPos.y, capPos.x);
+
+        // Logarithmic 2-arm spiral galaxy twist
+        float spiralAngle = ang * 2.0 - log(r + 0.065) * 3.8 + t * 0.08;
+        float spiralArms = 0.5 + 0.5 * cos(spiralAngle);
+
+        // Sample seamless turbulent cosmic dust & liquid ink-mist in stereographic 2D plane (no atan seam!)
+        vec2 p1 = rot2(t * 0.025) * (capPos * 1.45) + 0.5;
+        vec2 p2 = rot2(-t * 0.038) * (capPos * 2.90) + 0.5;
+        float dust1 = texture2D(uNoiseTex, p1).r;
+        float dust2 = texture2D(uNoiseTex, p2).r;
+        float nebula = dust1 * 0.62 + dust2 * 0.38;
+
+        // Soft zero-brush ink-mist pockets carving dark sumi-e channels through the galaxy arms!
+        float inkCarve = smoothstep(0.32, 0.78, nebula);
+
+        // Galactic core glow + sweeping spiral arms tapering off smoothly before the horizon
+        float coreGlow = exp(-r * 5.2) * 0.85;
+        float armMask = pow(spiralArms, 1.8) * exp(-r * 2.15) * smoothstep(0.03, 0.22, r);
+        float outerMist = exp(-r * 1.55) * smoothstep(0.45, 0.88, nebula) * 0.45;
+
+        vec3 pearlCore  = vec3(0.95, 0.98, 1.0);
+        vec3 iceCyan    = vec3(0.36, 0.76, 1.0);
+        vec3 deepViolet = vec3(0.22, 0.24, 0.58);
+
+        vec3 col = vec3(0.0);
+        col += deepViolet * (armMask * 0.85 + outerMist) * (0.5 + 0.8 * dust1);
+        col += iceCyan * (armMask * inkCarve * 0.95 + outerMist * 0.55);
+        col += pearlCore * (coreGlow * (0.65 + 0.35 * dust2) + pow(armMask * inkCarve, 1.7) * 0.95);
+
+        return col * intensityScale;
+      }
+
+      void main() {
+        vec3 d = normalize(vDir);
+        vec3 baseAbyss = vec3(0.008, 0.012, 0.026);
+        vec3 col = baseAbyss;
+
+        // Seamless Stereographic projection onto top ceiling (+Y) and bottom abyss (-Y):
+        // At exact zenith d=(0,1,0), cap=(0,0) with smooth C-infinity derivatives — ZERO pole seam!
+        if (d.y > 0.08) {
+          vec2 zenithCap = d.xz / (1.0 + d.y);
+          float zenithMask = smoothstep(0.08, 0.48, d.y);
+          col += renderPolarGalaxy(zenithCap * 1.25, uTime, 0.88 * zenithMask * uReveal);
+        }
+
+        if (d.y < -0.08) {
+          vec2 nadirCap = d.xz / (1.0 - d.y);
+          float nadirMask = smoothstep(0.08, 0.52, -d.y);
+          col += renderPolarGalaxy(nadirCap * 1.45, -uTime * 0.8, 0.62 * nadirMask * uReveal);
+        }
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
   });
-  const spaceDome = new THREE.Mesh(new THREE.SphereGeometry(185, 24, 16), spaceMat);
+  const spaceDome = new THREE.Mesh(new THREE.SphereGeometry(185, 48, 32), spaceMat);
   spaceDome.renderOrder = 0;
   root.add(spaceDome);
 
@@ -810,26 +897,34 @@ export function createUnlimitedVoid(textureLoader) {
   root.add(floatingInkParticles);
 
   // =========================================================================
-  // 5. DISTANT DEEP-SPACE STARS (Pure Infinite Abyss Overhead & Below!)
+  // 5. DENSE 360° STAR CLUSTERS (Enriched Overhead Ceiling & Deep Bottom Abyss!)
   // =========================================================================
-  const starCount = 1600;
+  const starCount = 2600;
   const starPos = new Float32Array(starCount * 3);
   const starCol = new Float32Array(starCount * 3);
   const cWhite = new THREE.Color(0xffffff);
   const cIce = new THREE.Color(0x9be2ff);
+  const cLavender = new THREE.Color(0xc4b5fd);
 
   for (let i = 0; i < starCount; i++) {
     const u = Math.random();
-    const v = Math.random();
+    let v = Math.random();
+    // Bias 40% of stars toward the overhead zenith ceiling & bottom nadir galaxy clusters!
+    if (i < 1050) {
+      const sign = i % 2 === 0 ? 1 : -1;
+      const polar = 1.0 - Math.pow(Math.random(), 2.2) * 0.35; // Cluster near |cos(phi)| -> 1
+      v = (sign * polar + 1.0) * 0.5;
+    }
     const theta = u * 2.0 * Math.PI;
     const phi = Math.acos(2.0 * v - 1.0);
-    const r = 112.0 + Math.random() * 56.0;
+    const r = 112.0 + Math.random() * 58.0;
 
     starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
     starPos[i * 3 + 1] = 1.5 + r * Math.cos(phi);
     starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
 
-    const c = Math.random() < 0.75 ? cWhite : cIce;
+    const pick = Math.random();
+    const c = pick < 0.62 ? cWhite : pick < 0.86 ? cIce : cLavender;
     starCol[i * 3] = c.r;
     starCol[i * 3 + 1] = c.g;
     starCol[i * 3 + 2] = c.b;
@@ -902,6 +997,8 @@ export function createUnlimitedVoid(textureLoader) {
     if (!visible) return;
 
     spaceDome.position.copy(camera.position);
+    spaceUniforms.uTime.value = time;
+    spaceUniforms.uReveal.value = blackHoleReveal;
 
     // 1. Planet-Scale Black Hole
     blackHoleMesh.visible = blackHoleReveal > 0.002;

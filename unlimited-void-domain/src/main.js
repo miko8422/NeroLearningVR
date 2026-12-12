@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 import { createDesktopRoom } from './scene/desktopRoom.js';
+import { createARRoomScanner } from './scene/arRoomScanner.js';
 import { createHyperspaceWarp } from './scene/hyperspaceWarp.js';
 import { createDomainBarrier } from './scene/domainBarrier.js';
 import { createUnlimitedVoid } from './scene/unlimitedVoid.js';
@@ -85,12 +86,14 @@ composer.addPass(outputPass);
 // 4. LOAD TEXTURES & BUILD 3D LAYERS
 const textureLoader = new THREE.TextureLoader();
 const desktopRoom = createDesktopRoom();
+const arRoomScanner = createARRoomScanner();
 const hyperspaceWarp = createHyperspaceWarp();
 const unlimitedVoid = createUnlimitedVoid(textureLoader);
 const domainBarrier = createDomainBarrier(textureLoader); // Voronoi glass-shatter release
 const audio = new DomainAudio();
 
 scene.add(desktopRoom.group);
+scene.add(arRoomScanner.group);
 scene.add(hyperspaceWarp.root);
 scene.add(unlimitedVoid.root);
 scene.add(domainBarrier.mesh);
@@ -313,7 +316,14 @@ async function initWebXRButton() {
 
     try {
       const sessionInit = {
-        optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking', 'passthrough'],
+        optionalFeatures: [
+          'local-floor',
+          'bounded-floor',
+          'hand-tracking',
+          'passthrough',
+          'plane-detection',
+          'mesh-detection',
+        ],
       };
       activeSession = await navigator.xr.requestSession(mode, sessionInit);
       isInXR = true;
@@ -331,6 +341,7 @@ async function initWebXRButton() {
         activeSession = null;
         isInXR = false;
         isPassthroughAR = false;
+        arRoomScanner.clearCapturedPlanes();
         renderer.setClearColor(0x020307, 1);
         hud.style.display = '';
         dbgXr.textContent = 'Desktop Preview';
@@ -367,7 +378,7 @@ let lastTimeMs = performance.now();
 let fpsFrames = 0;
 let fpsLastReport = performance.now();
 
-renderer.setAnimationLoop((nowMs) => {
+renderer.setAnimationLoop((nowMs, xrFrame) => {
   const dt = Math.min((nowMs - lastTimeMs) / 1000, 0.05);
   lastTimeMs = nowMs;
   const elapsedSec = nowMs / 1000;
@@ -486,7 +497,16 @@ renderer.setAnimationLoop((nowMs) => {
     }
   }
 
-  // Update visual subsystems & 25-joint bare-hand PICO tracker
+  // Update visual subsystems, AR real-room plane scanner & 25-joint bare-hand PICO tracker
+  const refSpace = isInXR ? renderer.xr.getReferenceSpace() : null;
+  arRoomScanner.update(
+    isPassthroughAR,
+    currentState === STATE.WARP_PULLBACK,
+    roomPullback,
+    xrFrame,
+    refSpace,
+    camera.position
+  );
   handTracker.update(elapsedSec, dt, isInXR, camera);
   hyperspaceWarp.update(dt, warpProgress, whiteFlood, beamClear, camera.position);
   unlimitedVoid.update(elapsedSec, voidVisible, blackHoleReveal, blackHoleShock, inkSplashProgress, camera);

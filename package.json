@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "npm --prefix unlimited-void-domain run dev",
     "dev:lan": "npm --prefix unlimited-void-domain run dev:lan",
+    "dev:wifi": "npm --prefix unlimited-void-domain run dev:wifi",
     "build": "npm --prefix unlimited-void-domain run build",
     "preview": "npm --prefix unlimited-void-domain run preview"
   }

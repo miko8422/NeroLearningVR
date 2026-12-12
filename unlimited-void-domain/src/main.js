@@ -11,6 +11,7 @@ import { createDomainBarrier } from './scene/domainBarrier.js';
 import { createUnlimitedVoid } from './scene/unlimitedVoid.js';
 import { DomainAudio } from './audio/domainAudio.js';
 import { setupTriggerController } from './input/triggerController.js';
+import { createHandTracker } from './input/handTracker.js';
 
 /**
  * ============================================================================
@@ -51,7 +52,7 @@ renderer.xr.enabled = true;
 // 2. SCENE & CAMERA (1 unit = 1 meter; eye height = 1.6m; strictly Y-up anchored!)
 const BASE_FOV = 68;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(BASE_FOV, window.innerWidth / window.innerHeight, 0.05, 160);
+const camera = new THREE.PerspectiveCamera(BASE_FOV, window.innerWidth / window.innerHeight, 0.05, 220);
 camera.up.set(0, 1, 0);
 camera.position.set(0, 1.6, 0.6);
 
@@ -251,6 +252,12 @@ function toggleInspector() {
 audioBtn.addEventListener('click', toggleMute);
 debugBtn.addEventListener('click', toggleInspector);
 
+const handTracker = createHandTracker({
+  renderer,
+  scene,
+  onTriggerDomain: toggleDomain,
+});
+
 const { controllers } = setupTriggerController({
   renderer,
   expandBtn,
@@ -258,6 +265,7 @@ const { controllers } = setupTriggerController({
   onResetCamera: resetCamera,
   onToggleMute: toggleMute,
   onToggleInspector: toggleInspector,
+  onXRSelectNotify: () => handTracker.notifyExternalTrigger(),
 });
 controllers.forEach((ctrl) => scene.add(ctrl));
 
@@ -292,7 +300,8 @@ async function initWebXRButton() {
 
   const mode = arSupported ? 'immersive-ar' : 'immersive-vr';
   xrBtn.disabled = false;
-  xrBtn.textContent = arSupported ? 'Enter PICO AR (Passthrough)' : 'Enter VR';
+  xrBtn.classList.add('xr-ready');
+  xrBtn.textContent = arSupported ? '🥽 Enter PICO AR (Pinch Here)' : '🥽 Enter PICO VR (Pinch Here)';
 
   let activeSession = null;
 
@@ -477,7 +486,8 @@ renderer.setAnimationLoop((nowMs) => {
     }
   }
 
-  // Update visual subsystems
+  // Update visual subsystems & 25-joint bare-hand PICO tracker
+  handTracker.update(elapsedSec, dt, isInXR, camera);
   hyperspaceWarp.update(dt, warpProgress, whiteFlood, beamClear, camera.position);
   unlimitedVoid.update(elapsedSec, voidVisible, blackHoleReveal, blackHoleShock, inkSplashProgress, camera);
 

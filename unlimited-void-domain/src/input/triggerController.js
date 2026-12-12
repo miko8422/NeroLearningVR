@@ -1,21 +1,26 @@
 /**
- * Unified Trigger Controller
- * --------------------------
- * Decouples "HOW the user triggers Domain Expansion" from "WHAT happens in the
- * 3D scene". This is a core game-dev design pattern:
- *
- * - v1 (Today): UI Button, Spacebar, and WebXR Controller Trigger.
- * - v2 (When PICO Space arrives): Plug in 25-joint WebXR Hand Pose +
- *   Hand Position (e.g., hand raised near chest/face) + Voice ("Domain Expansion")
- *   calling the exact same `onToggleDomain()` callback!
+ * Unified Trigger Controller (Desktop + Controllers + Bare-Hand PICO Space Pro)
+ * -----------------------------------------------------------------------------
+ * Supports:
+ *   1. Desktop UI Button & Spacebar
+ *   2. WebXR System Pinch / Controller `selectstart` (works with bare-hand gaze+pinch!)
+ *   3. Works seamlessly alongside `handTracker.js` (25-joint skeletal pinch & Gojo sign)
  */
-export function setupTriggerController({ renderer, expandBtn, onToggleDomain, onResetCamera, onToggleMute, onToggleInspector }) {
+export function setupTriggerController({
+  renderer,
+  expandBtn,
+  onToggleDomain,
+  onResetCamera,
+  onToggleMute,
+  onToggleInspector,
+  onXRSelectNotify,
+}) {
   // 1. Desktop UI button trigger
   expandBtn.addEventListener('click', () => {
     onToggleDomain('ui-button');
   });
 
-  // 2. Keyboard shortcuts (great for fast desktop testing)
+  // 2. Keyboard shortcuts
   window.addEventListener('keydown', (event) => {
     if (event.repeat) return;
 
@@ -31,23 +36,18 @@ export function setupTriggerController({ renderer, expandBtn, onToggleDomain, on
     }
   });
 
-  // 3. WebXR controller triggers (works out of the box on PICO controllers or WebXR emulator)
+  // 3. WebXR system select (fires on bare-hand pinch on PICO OS 6 AND on VR controllers!)
   const controller0 = renderer.xr.getController(0);
   const controller1 = renderer.xr.getController(1);
-  controller0.addEventListener('selectstart', () => onToggleDomain('xr-controller-0'));
-  controller1.addEventListener('selectstart', () => onToggleDomain('xr-controller-1'));
 
-  /**
-   * Future v2 Extension Hooks (Hand Pose + Hand Position + Voice):
-   * --------------------------------------------------------------
-   * When your PICO Space arrives, we will read:
-   *   const hand = inputSource.hand; // 25 WebXR joints (wrist, index-finger-tip, etc.)
-   * and check:
-   *   1) Hand Position: Is the hand raised in front of the user's chest/eye line?
-   *   2) Hand Pose:     Gojo's Unlimited Void sign (index + middle up/crossed, ring + pinky curled)
-   *   3) Voice Trigger: Web Speech API or your Python Whisper/LLM backend hearing "Domain Expansion"
-   * When matched, it simply calls `onToggleDomain('hand+voice')`!
-   */
+  const handleXRSelect = (label) => {
+    if (onXRSelectNotify) onXRSelectNotify();
+    onToggleDomain(label);
+  };
+
+  controller0.addEventListener('selectstart', () => handleXRSelect('xr-pinch-or-trigger-0'));
+  controller1.addEventListener('selectstart', () => handleXRSelect('xr-pinch-or-trigger-1'));
+
   return {
     controllers: [controller0, controller1],
   };

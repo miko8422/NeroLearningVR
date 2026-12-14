@@ -1,17 +1,18 @@
 import * as THREE from 'three';
-import { AVATAR_STATE } from '../avatar/animationController.js';
 
 /**
- * Raycast Touch & Physics Interaction Controller (`touchController.js`)
- * ---------------------------------------------------------------------
- * Teaches Hitbox Raycasting, Gesture Disambiguation & Spatial Drag-and-Drop:
- *   1. Head-Petting: Rubbing pointer back & forth across `headHitbox` (with or
- *      without holding mouse button!) builds pet warmth -> triggers `PETTED`!
- *   2. Body/Head Poke: Quick click/tap (< 220ms, < 8px travel) -> triggers `POKED`!
- *   3. Collar Drag-to-Surface: Click & drag lifts Kei into `DRAGGED` dangling mode,
- *      raycasts downward to highlight the target platform with a glowing drop ring,
- *      and lands her cleanly on release (or snaps safely back if dropped over void)!
- *   4. Also supports WebXR Controller / Hand Pinch Ray picking for PICO Space Pro!
+ * Raycast Touch, Click-to-Walk & Collar-Drag Physics Controller (`touchController.js`)
+ * ------------------------------------------------------------------------------------
+ *   1. Head-Petting: Rub pointer back & forth across `headHitbox` -> `triggerPet()`
+ *      (plays `relax.vrma` + bliss face; 3+ continuous rubs unlocks Two-Hand Heart CG 6!)
+ *   2. Body/Head Poke: Quick click/tap (< 240ms, < 10px) on Kei -> `triggerPoke()`
+ *      (plays `angry.vrma` / `surprised.vrma` + CG 3 flustered protest face!)
+ *   3. Collar Drag-to-Surface: Click & drag lifts Kei into `hang.vrma` dangling mode
+ *      with velocity pendulum swing + shake-to-dizzy (`ぐるぐる`), landing cleanly on
+ *      any of the 5 elevated platforms!
+ *   4. Click-to-Walk on Surface: Quick click on any walkable spot on Kei's current
+ *      platform (or across the connected Main Desk & Millennium Desk Mat!) commands Kei
+ *      to walk fluently to that spot with a pulsing destination ring!
  */
 export function createTouchController({
   canvas,
@@ -20,10 +21,7 @@ export function createTouchController({
   avatarManager,
   animController,
   deskPlatforms,
-  onPetTriggered,
-  onPokeTriggered,
-  onDragStart,
-  onPlatformLanded,
+  onPlatformChanged,
 }) {
   const raycaster = new THREE.Raycaster();
   const pointerNDC = new THREE.Vector2();
@@ -34,6 +32,7 @@ export function createTouchController({
 
   let safeReturnPlatform = null;
   let pointerDownOnAvatar = false;
+  let pointerDownOnScene = false;
   let pointerDownZone = null;
   let pointerDownTime = 0;
   let downClientX = 0;
@@ -45,7 +44,6 @@ export function createTouchController({
   // Head-rubbing accumulator (rub cursor across her head collider to pet her!)
   let lastHeadHoverX = null;
   let headRubAccumulator = 0;
-  let petCooldown = 0;
 
   function setPointerNDC(event) {
     const rect = canvas.getBoundingClientRect();
@@ -62,14 +60,20 @@ export function createTouchController({
 
   canvas.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return;
-    const hit = raycastAvatar(event);
-    if (!hit) return;
 
-    pointerDownOnAvatar = true;
-    pointerDownZone = hit.object.userData.zone;
     pointerDownTime = performance.now();
     downClientX = event.clientX;
     downClientY = event.clientY;
+
+    const hit = raycastAvatar(event);
+    if (!hit) {
+      pointerDownOnScene = true;
+      return;
+    }
+
+    pointerDownOnAvatar = true;
+    pointerDownOnScene = false;
+    pointerDownZone = hit.object.userData.zone;
 
     // Lock OrbitControls while interacting directly with Kei!
     controls.enabled = false;
@@ -92,11 +96,10 @@ export function createTouchController({
     if (pointerDownOnAvatar) {
       const movePx = Math.hypot(event.clientX - downClientX, event.clientY - downClientY);
 
-      // Start collar-drag if user drags body (or drags head > 24px downward/away)
+      // Start collar-drag if user drags body (or drags head > 18px downward/away)
       if (!isDragging && movePx > 9 && (pointerDownZone === 'body' || event.clientY - downClientY > 18)) {
         isDragging = true;
-        animController.setState(AVATAR_STATE.DRAGGED, true);
-        if (onDragStart) onDragStart();
+        animController.startDrag();
       }
 
       if (isDragging) {
@@ -104,12 +107,11 @@ export function createTouchController({
         raycaster.setFromCamera(pointerNDC, camera);
         if (raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
           const nextPos = planeIntersect.add(dragOffset);
-          // Clamp within cozy desk room workspace bounds
+          // Clamp within cozy desk studio bounds
           nextPos.x = Math.max(-0.92, Math.min(0.95, nextPos.x));
-          nextPos.y = Math.max(0.75, Math.min(1.62, nextPos.y));
+          nextPos.y = Math.max(0.75, Math.min(1.64, nextPos.y));
           nextPos.z = Math.max(-0.86, Math.min(-0.08, nextPos.z));
 
-          // Lift her slightly below cursor so it feels like holding her collar!
           avatarManager.anchor.position.copy(nextPos);
           currentLandingHit = deskPlatforms.findPlatformBelow(nextPos.x, nextPos.y, nextPos.z);
         }
@@ -127,13 +129,9 @@ export function createTouchController({
         if (lastHeadHoverX !== null) {
           const dx = Math.abs(event.clientX - lastHeadHoverX);
           headRubAccumulator += dx;
-          if (headRubAccumulator > 52) {
+          if (headRubAccumulator > 48) {
             headRubAccumulator = 0;
-            animController.setState(AVATAR_STATE.PETTED, true);
-            if (petCooldown <= 0) {
-              petCooldown = 2.4;
-              if (onPetTriggered) onPetTriggered();
-            }
+            animController.triggerPet();
           }
         }
         lastHeadHoverX = event.clientX;
@@ -141,47 +139,74 @@ export function createTouchController({
         lastHeadHoverX = null;
       }
     } else {
-      canvas.style.cursor = 'default';
+      if (!pointerDownOnScene) {
+        setPointerNDC(event);
+        raycaster.setFromCamera(pointerNDC, camera);
+        const surfHit = deskPlatforms.raycastWalkSurface(raycaster);
+        const curPlat = animController.getCurrentPlatform();
+        const canWalkThere =
+          surfHit &&
+          curPlat &&
+          (surfHit.platform.id === curPlat.id || Math.abs(surfHit.platform.surfaceY - curPlat.surfaceY) < 0.025);
+        canvas.style.cursor = canWalkThere ? 'crosshair' : 'default';
+      }
       lastHeadHoverX = null;
       headRubAccumulator = Math.max(0, headRubAccumulator - 6);
     }
   });
 
   window.addEventListener('pointerup', (event) => {
-    if (!pointerDownOnAvatar) return;
-
     const elapsedMs = performance.now() - pointerDownTime;
     const movePx = Math.hypot(event.clientX - downClientX, event.clientY - downClientY);
 
-    if (isDragging) {
-      // Land on detected platform underneath, or safely return to previous surface!
-      if (currentLandingHit) {
-        avatarManager.anchor.position.copy(currentLandingHit.point);
-        animController.setPlatform(currentLandingHit.platform, false);
-        animController.setState(AVATAR_STATE.LANDING, true);
-        if (onPlatformLanded) onPlatformLanded(currentLandingHit.platform);
-      } else {
-        avatarManager.anchor.position.copy(safeReturnPos);
-        if (safeReturnPlatform) animController.setPlatform(safeReturnPlatform, false);
-        animController.setState(AVATAR_STATE.LANDING, true);
+    if (pointerDownOnAvatar) {
+      if (isDragging) {
+        if (currentLandingHit) {
+          avatarManager.anchor.position.copy(currentLandingHit.point);
+          animController.endDragOnPlatform(currentLandingHit.platform);
+          if (onPlatformChanged) onPlatformChanged(currentLandingHit.platform);
+        } else {
+          avatarManager.anchor.position.copy(safeReturnPos);
+          animController.endDragOnPlatform(safeReturnPlatform);
+        }
+      } else if (elapsedMs < 240 && movePx < 10) {
+        // Quick click/tap on Kei = Poke!
+        animController.triggerPoke();
       }
-    } else if (elapsedMs < 240 && movePx < 10) {
-      // Quick click/tap = Poke!
-      animController.setState(AVATAR_STATE.POKED, true);
-      if (onPokeTriggered) onPokeTriggered(pointerDownZone);
+
+      pointerDownOnAvatar = false;
+      pointerDownZone = null;
+      isDragging = false;
+      currentLandingHit = null;
+      controls.enabled = true;
+      canvas.style.cursor = 'default';
+      return;
     }
 
-    pointerDownOnAvatar = false;
-    pointerDownZone = null;
-    isDragging = false;
-    currentLandingHit = null;
-    controls.enabled = true;
-    canvas.style.cursor = 'default';
+    // Quick click on a walkable surface = Click-to-Walk!
+    if (pointerDownOnScene) {
+      pointerDownOnScene = false;
+      if (elapsedMs < 230 && movePx < 7) {
+        setPointerNDC(event);
+        raycaster.setFromCamera(pointerNDC, camera);
+        const surfHit = deskPlatforms.raycastWalkSurface(raycaster);
+        const curPlat = animController.getCurrentPlatform();
+
+        if (surfHit && curPlat) {
+          const sameLevel =
+            surfHit.platform.id === curPlat.id || Math.abs(surfHit.platform.surfaceY - curPlat.surfaceY) < 0.025;
+          if (sameLevel) {
+            animController.walkToPoint(surfHit.point, surfHit.platform);
+            if (onPlatformChanged) onPlatformChanged(surfHit.platform);
+          }
+        }
+      }
+    }
   });
 
-  function update(time, dt) {
-    if (petCooldown > 0) petCooldown -= dt;
+  function update(time, animState) {
     deskPlatforms.updateDropIndicator(time, isDragging, avatarManager.anchor.position, currentLandingHit);
+    deskPlatforms.updateWalkGoalIndicator(time, animState?.hasWalkGoal, animState?.walkTarget);
   }
 
   return {

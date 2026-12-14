@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Kei Spatial Agent — VRM 1.0 WebXR Companion</title>
+    <title>Tendō Kei — VRM 1.0 Animated Avatar Studio</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
@@ -19,7 +19,7 @@
       <header class="hud-top">
         <div class="title-card">
           <div class="eyebrow">NEROLEARNINGVR // SUBPROJECT 02</div>
-          <h1>Kei Spatial Agent <span class="sub">VRM 1.0 · WebXR</span></h1>
+          <h1>Tendō Kei <span class="sub" id="model-badge">VRM 1.0 · Motion Studio</span></h1>
         </div>
 
         <div class="top-controls">
@@ -28,58 +28,71 @@
             <span id="state-label">LOADING VRM...</span>
           </div>
 
-          <button id="chibi-btn" class="chip-btn active" title="Toggle Cute Chibi Proportions">
-            ✨ Chibi: ON
+          <button id="chibi-btn" class="chip-btn" title="Toggle CG 5 Blue Archive Cafe Chibi Proportions">
+            ✨ Cafe Chibi: OFF
           </button>
 
-          <button id="collider-btn" class="chip-btn" title="Show/Hide Hitbox Colliders & NavBounds (C)">
+          <button id="roam-btn" class="chip-btn" title="Toggle Autonomous Surface Walking">
+            🧭 Auto-Roam: OFF
+          </button>
+
+          <button id="collider-btn" class="chip-btn" title="Show/Hide Hitbox Colliders & Walkable NavBounds (C)">
             🎯 Colliders: OFF
           </button>
 
-          <label class="chip-btn file-label" title="Load custom .vrm model (e.g., Booth Tendō Kei)">
+          <label class="chip-btn file-label" title="Hot-swap custom .vrm model">
             📁 Load .VRM
             <input id="vrm-file-input" type="file" accept=".vrm,.glb" hidden />
           </label>
 
-          <button id="xr-btn" class="chip-btn xr-chip" disabled>Desktop Mode</button>
+          <button id="xr-btn" class="chip-btn xr-chip" disabled>Desktop Studio</button>
         </div>
       </header>
 
-      <!-- Side Interaction Guide Card -->
+      <!-- Compact Left Interaction Card (Never blocks center view!) -->
       <aside class="guide-card">
-        <div class="guide-title">TOUCH &amp; PHYSICS CONTROLS</div>
+        <div class="guide-title">SURFACE &amp; TOUCH INTERACTIONS</div>
         <ul>
-          <li><strong>Pet Head:</strong> Rub cursor back &amp; forth across her head</li>
-          <li><strong>Poke:</strong> Quick click / tap on her body</li>
-          <li><strong>Collar Drag:</strong> Click &amp; drag her onto the <em>Book Stack</em>, <em>Monitor Riser</em>, or <em>High Wall Shelf</em>!</li>
-          <li><strong>Camera:</strong> Right-drag or drag empty space · <kbd>R</kbd> Reset view · <kbd>C</kbd> Hitboxes</li>
+          <li><strong>Walk:</strong> Click any spot on the desk / current shelf</li>
+          <li><strong>Pet Head:</strong> Rub cursor across head (<em>3x</em> unlocks 💖!)</li>
+          <li><strong>Poke:</strong> Quick click on her body</li>
+          <li><strong>Collar Drag:</strong> Drag onto <em>Books</em>, <em>Riser</em>, or <em>High Shelf</em> (shake for 🌀!)</li>
+          <li><strong>Camera:</strong> Drag space · Scroll zoom · <kbd>R</kbd> Reset · <kbd>C</kbd> Debug</li>
         </ul>
         <div class="platform-readout">
-          Platform: <strong id="platform-label">Main Desk</strong>
+          Surface: <strong id="platform-label">Millennium Desk Mat</strong>
         </div>
       </aside>
 
-      <!-- Bottom Action & Voice/Chat Bar -->
+      <!-- Bottom Kei CG 3D Animations & Native Expression Studio Dock -->
       <footer class="hud-bottom">
-        <div class="quick-row">
-          <button class="pose-btn" data-action="walk">🚶 Roam Surface</button>
-          <button class="pose-btn" data-action="sit">🪑 Sit Down</button>
-          <button class="pose-btn" data-action="vrma">👋 Play .VRMA Clip</button>
-          <span class="divider"></span>
-          <button class="prompt-chip" data-prompt="Status report on my coding sessions!">📊 Session Status</button>
-          <button class="prompt-chip" data-prompt="Give me today's AI research brief.">📰 Morning Brief</button>
-          <button class="prompt-chip" data-prompt="Launch a new Codex session in NeroLearningVR.">🚀 Launch Task</button>
-        </div>
+        <div class="studio-dock">
+          <div class="dock-row">
+            <span class="row-tag">3D CG &amp; MOTION</span>
+            <button class="pose-btn" data-pose="cg_lean">🌅 CG1 Shy Lean</button>
+            <button class="pose-btn" data-pose="cg_eartuck">😳 CG2 Ear-Tuck</button>
+            <button class="pose-btn" data-pose="cg_flustered">💢 CG3 Flustered</button>
+            <button class="pose-btn" data-pose="cg_donut">🍩 CG4 Eat Donut</button>
+            <button class="pose-btn" data-pose="cg_heart">💖 CG6 Hand-Heart</button>
+            <span class="divider"></span>
+            <button class="action-btn" id="walk-btn">🚶 Walk</button>
+            <button class="action-btn" id="sit-btn">🪑 Sit / Stand</button>
+            <button class="pose-btn" data-pose="wave">👋 Wave</button>
+            <button class="pose-btn" data-pose="peace">✌️ Peace</button>
+          </div>
 
-        <form id="chat-form" class="chat-bar" autocomplete="off">
-          <button type="button" id="mic-btn" class="mic-btn" title="Speak with Microphone">🎙️</button>
-          <input
-            id="chat-input"
-            type="text"
-            placeholder="Talk to Kei (triggers 3D chat bubble + vowel lip-sync)..."
-          />
-          <button type="submit" class="send-btn">Send</button>
-        </form>
+          <div class="dock-row">
+            <span class="row-tag">KEI FACES</span>
+            <button class="face-btn active" data-face="cool_default">😐 Cool (じと目)</button>
+            <button class="face-btn" data-face="cg_sunset_smile">🌅 Warm Smile</button>
+            <button class="face-btn" data-face="cg_ear_blush">😳 Blush (頬染め)</button>
+            <button class="face-btn" data-face="cg_flustered">💢 Protest (えー)</button>
+            <button class="face-btn" data-face="cg_hand_heart">💖 Shy (へ)</button>
+            <button class="face-btn" data-face="petted_bliss">😊 Bliss (笑い)</button>
+            <button class="face-btn" data-face="dizzy_spiral">🌀 Dizzy (ぐるぐる)</button>
+            <button class="face-btn" data-face="cute_blep">😋 Blep (ぺろっ)</button>
+          </div>
+        </div>
       </footer>
     </div>
 

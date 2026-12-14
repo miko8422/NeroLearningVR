@@ -268,6 +268,20 @@ export function createDeskPlatforms() {
   dropIndicator.add(dropLaser);
   group.add(dropIndicator);
 
+  // -------------------------------------------------------------------------
+  // CLICK-TO-WALK DESTINATION RING
+  // -------------------------------------------------------------------------
+  const walkRingMat = new THREE.MeshBasicMaterial({
+    color: 0x4ade80,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.85,
+  });
+  const walkGoalRing = new THREE.Mesh(new THREE.RingGeometry(0.032, 0.046, 28), walkRingMat);
+  walkGoalRing.rotation.x = -Math.PI / 2;
+  walkGoalRing.visible = false;
+  group.add(walkGoalRing);
+
   const downRaycaster = new THREE.Raycaster();
   const downDir = new THREE.Vector3(0, -1, 0);
   const rayOrigin = new THREE.Vector3();
@@ -295,6 +309,38 @@ export function createDeskPlatforms() {
       platform: plat,
       point: new THREE.Vector3(clampedX, plat.surfaceY, clampedZ),
     };
+  }
+
+  /**
+   * Raycasts from camera pointer onto any walkable platform surface for Click-to-Walk!
+   */
+  function raycastWalkSurface(raycaster) {
+    const hits = raycaster.intersectObjects(raycastMeshes, false);
+    if (hits.length === 0) return null;
+
+    const topHit = hits[0];
+    // Ensure the user clicked the top face of the platform (normal pointing upward)
+    if (topHit.face && topHit.face.normal.y < 0.5) return null;
+
+    const plat = platforms.find((p) => p.id === topHit.object.userData.platformId);
+    if (!plat) return null;
+
+    const margin = 0.025;
+    const clampedX = Math.max(plat.navBounds.minX + margin, Math.min(plat.navBounds.maxX - margin, topHit.point.x));
+    const clampedZ = Math.max(plat.navBounds.minZ + margin, Math.min(plat.navBounds.maxZ - margin, topHit.point.z));
+
+    return {
+      platform: plat,
+      point: new THREE.Vector3(clampedX, plat.surfaceY, clampedZ),
+    };
+  }
+
+  function updateWalkGoalIndicator(time, visible, targetPos) {
+    walkGoalRing.visible = !!visible && !!targetPos;
+    if (!walkGoalRing.visible) return;
+    walkGoalRing.position.set(targetPos.x, targetPos.y + 0.003, targetPos.z);
+    const pulse = 0.92 + 0.16 * Math.sin(time * 8.0);
+    walkGoalRing.scale.setScalar(pulse);
   }
 
   function updateDropIndicator(time, visible, avatarFeetPos, landingHit) {
@@ -333,7 +379,9 @@ export function createDeskPlatforms() {
     platforms,
     spawnPlatform,
     findPlatformBelow,
+    raycastWalkSurface,
     updateDropIndicator,
+    updateWalkGoalIndicator,
     addARPlanePlatform,
     setDebugVisible(v) {
       debugHelpers.visible = v;

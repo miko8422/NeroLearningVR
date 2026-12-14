@@ -17,18 +17,25 @@ Spatial Computing, WebXR, and AI-driven VR experiments built for **PICO Space Pr
 - **PICO Space Pro Ready:** Bare-hand pinch & Gojo single-hand sign tracking over WebXR Hand Input + AR Passthrough
 
 ### 2. [`kei-spatial-agent/`](./kei-spatial-agent)
-**Kei Spatial Agent (VRM 1.0 WebXR Desk Companion)** — Interactive 3D spatial AI assistant teaching bone-attached Hitbox Colliders, Raycasting, VRM 1.0 Skeletal Animation & SpringBone physics, Multi-Surface Spatial Placement (Pet, Poke, Collar-Lift Drag & Drop), and Diegetic 3D Chat Bubbles with real-time `A/I/U/E/O` vowel lip-sync.
+**Tendō Kei — VRM 1.0 Spatial Companion, Viseme Speech & 40-Clip Co-Speech Studio (Stage 1 Complete)**
+- **VRM 1.0 Character Rig & Scale-Calibrated Physics:** Dynamic zero-sink foot/hip bone ground locking, scale-calibrated `VRMSpringBone` hair/coat physics (`42cm Desk` / `65cm Table` / `110cm Room`), native 41 Japanese blendshapes (`🌅 Warm Smile` speaking default + trigger overrides), and bespoke 3D CG poses (`CG1 Lean`, `CG2 Ear-Tuck`, `CG4 Donut`, `CG6 Two-Hand Heart`).
+- **Real-Time Viseme & 40-Clip Co-Speech Engine (`window.keiSpeech`):** WebAudio 1024-bin FFT formant vowel lip-sync (`あ/い/う/え/お`) + prosody beat/pause extraction driving 40 collision-free upper-body conversational clips (`13` channel-isolated mocap head/torso clips, `6` coat-projected mocap hand clips, and `21` bespoke multi-phase micro-gestures), ready to plug straight into external TTS / `MikuDance` / Realtime PCM voice streams.
+- **PICO Space Pro Pure Finger-Touch AR (`immersive-ar`):** Zero-controller, zero-false-trigger physical finger push-buttons (front-to-back hysteresis + draggable 3D floating panel), bare-hand head petting, body poking, 3D collar pinch-drag onto real room tables/shelves, and fingertip desk-tap walking.
 
 ## Quick Start
 
 ```bash
-# Run the Unlimited Void WebXR dev server (http://localhost:5173)
+# Subproject 1: Unlimited Void WebXR (http://localhost:5173)
 npm run dev
+
+# Subproject 2: Tendō Kei Spatial Companion & Co-Speech Studio (http://localhost:5175)
+npm run dev:kei
 ```
 
-### Testing on Wired PICO Space Pro (USB)
+### Testing `kei-spatial-agent` on Wired PICO Space Pro (USB)
 
 ```bash
-adb reverse tcp:5173 tcp:5173
-pico-cli url launch --url http://localhost:5173
+adb reverse tcp:5175 tcp:5175
+adb shell am start -a android.intent.action.VIEW -d "http://localhost:5175/" com.picoxr.browser
 ```
+*(Note: Paid Booth VRM assets matching `**/public/models/kei*` are gitignored; clean clones automatically fall back to `/models/avatar.vrm` or drag-and-drop `.vrm` hot-swapping.)*

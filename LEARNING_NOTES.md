@@ -38,19 +38,26 @@ A practical summary of core 3D, WebXR, and game development concepts learned whi
 
 ---
 
-## Part 2: Next-Stage Game Dev Pillars (Targeted in Project 2 — Spatial AI Avatar)
+## Part 2: Interactive Character & Spatial AR Fundamentals Learned in Project 2 — Stage 1 (`kei-spatial-agent`)
 
-1. **Physics, Colliders & Raycasting (Making Objects Touchable)**
-   - Pairing visual meshes with simplified invisible **Colliders / Hitboxes** (head sphere collider for petting, body capsule collider for poking/dragging, floor/desk plane colliders for standing & sitting) and **Raycasting / Finger-Tip Overlap** to detect physical touch.
-2. **3D Character Pipelines (`.vrm` / `.glb`), Skeletal Rigging & Animation Blending**
-   - Loading rigged humanoid models with **Bones/Skeletons**, blending skeletal animations (`Idle`, `Walk`, `Sit`, `Dragged/Dangling`, `Happy/Petted`, `Poked`) via an **Animation Mixer / Crossfade State Machine**, **Blendshapes / Shape Keys** for blinking, emotions, and real-time TTS **Lip-Sync (Visemes)**, plus **Look-At Inverse Kinematics (IK)** so the avatar maintains natural eye contact with the user's headset.
-3. **World-Space / Diegetic 3D UI**
-   - Replacing 2D screen HUDs (which break VR stereoscopy) with **3D Billboard Chat Bubbles**, floating status indicators, and pokeable spatial buttons anchored near the avatar in 3D space.
-4. **Spatial 3D Audio (`PositionalAudio` / HRTF)**
-   - Attaching the avatar's voice stream directly to her 3D head position so her voice emanates naturally from where she sits on your real desk.
-5. **Spatial Surface Placement & Navigation**
-   - Using WebXR `hit-test` and `plane-detection` (or custom interactive desk/shelf platforms in desktop/demo mode) so you can pick the avatar up, drop her onto a new real-world surface, and let her walk along its bounds.
-6. **Component / Modular Agent Architecture**
-   - Splitting an interactive character cleanly into modular systems: `AvatarRig`, `AnimationController`, `TouchInteraction`, `SurfaceNavigator`, `SpeechBubble3D`, and `VoiceAgentBridge`.
-7. **Async Full-Duplex AI Streaming ("Never Block the 90 FPS Frame")**
-   - Running WebSocket / WebRTC real-time voice & tool-calling streams (cascade ASR->LLM->TTS or full-duplex Realtime/Live APIs on a connected PC backend) asynchronously while keeping the headset's 90 FPS render, physics, blink, and lip-sync loop completely stall-free.
+1. **VRM 1.0 Humanoid Pipelines, Retargeting Projection & Scale Physics**
+   - **Dynamic Foot/Hip Ground Locking:** Measuring exact T-pose shoe-sole clearance below `leftToes/rightToes/leftFoot/rightFoot` and correcting vertical hip drift every frame *after* `vrm.update(dt)` prevents mocap root tracks from sinking the character into tables or floors.
+   - **`VRMSpringBone` World-Meter Scaling:** Because `@pixiv/three-vrm` evaluates spring-bone collider spheres, `hitRadius`, `stiffness`, and `gravityPower` in unscaled meters, shrinking an avatar to `0.26x` (`42cm` desk companion) requires scaling collider radii and spring parameters proportionally so hair and coats drape naturally instead of ballooning outward.
+   - **Mocap Retargeting Projection Fixes:** Generic Mixamo/humanoid `.vrma` clips assume slim T-pose torsos and often clip wide anime coats or twist wrists. Channel-isolating head/torso prosody clips (`spine/chest/neck/head`) and projecting active hand gestures outside the coat envelope yields natural motion without mesh self-intersection.
+   - **Post-`vrm.update(dt)` Facial Shape Keys & LookAt IK:** Driving VRM 1.0 native blendshapes after `vrm.update(dt)` and binding `vrm.lookAt.target` preserves raw eye-bone rest quaternions while maintaining live eye contact in 3D space.
+
+2. **Real-Time Speech Visemes & Clip-Based Co-Speech Gesture Generation**
+   - **Acoustic Formant Lip-Sync:** A 1024-bin WebAudio `AnalyserNode` maps live audio energy across low/mid/high formant bands into `あ/い/う/え/お` vowel weights + RMS prosody envelopes (`pushPCMChunk`, `speakAudioBuffer`, `connectMediaStream`) so any external TTS or full-duplex voice model drives her mouth automatically.
+   - **Layered Upper-Body Co-Speech Director:** Combining semantic text cues with live prosody beats triggers 40 subtle upper-body gesture overlays on top of standing or seated base postures, defaulting to a warm speaking expression (`🌅 Warm Smile`) with temporary emotion overrides.
+
+3. **Pure Physical Finger-Touch UX in WebXR (`immersive-ar`)**
+   - **WebXR Eye-Privacy vs. Skeletal Hand Tracking:** Mobile/XR browsers restrict continuous eye-gaze rays inside WebXR for privacy, making head-center fallbacks prone to accidental triggers. Using pure 25-joint `XRHand` finger coordinates with **front-to-back push-button hysteresis** (arming at `z > 2.2cm` in front of a 3D panel and firing once on crossing `z <= 1.6cm`) delivers physical, zero-false-trigger spatial UI buttons alongside direct finger petting, poking, and 3D collar pinch-dragging.
+
+---
+
+## Part 3: Next Stage — Real Full-Duplex / Cascade Voice Agent Bridge (`MikuDance` Integration)
+
+1. **Live Voice Communication Bridge (`MikuDance` -> `window.keiSpeech`)**
+   - Connecting real microphone capture + cascade ASR -> LLM -> TTS (and/or GPT-Live / Realtime PCM WebSocket streaming) on the PC backend directly into Kei's `window.keiSpeech` audio & `[gesture:...]` / `[face:...]` stream.
+2. **World-Space 3D Chat Bubbles & Spatial Audio (`PositionalAudio` / HRTF)**
+   - Floating diegetic 3D user-transcript + Kei-response bubbles and HRTF spatialized voice audio anchored to Kei's 3D position on your real desk.

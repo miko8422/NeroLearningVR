@@ -99,8 +99,10 @@ const visemeBars = {
   rms: document.getElementById('v-rms'),
 };
 
+let lastSyncedFace = null;
 function syncFaceButtons() {
   const activeFace = expressionController.getPreset();
+  lastSyncedFace = activeFace;
   for (const btn of faceBtns) {
     btn.classList.toggle('active', btn.dataset.face === activeFace);
   }
@@ -163,6 +165,10 @@ const coSpeechDirector = createCoSpeechDirector({
   onGestureLabelChange: (label) => {
     gestureLabel.textContent = label || 'Idle · Ready';
   },
+  onSpeechComplete: () => {
+    expressionController.returnToBase();
+    syncFaceButtons();
+  },
 });
 
 const speechEngine = createSpeechEngine({
@@ -174,20 +180,21 @@ const speechEngine = createSpeechEngine({
   onSpeechEnd: () => {
     coSpeechDirector.notifySpeechEnd();
     animController.clearCoSpeechOverlay(0.42);
+    expressionController.returnToBase();
     micPuppetBtn.classList.toggle('active', speechEngine.isMicActive());
     updateStudioStatus(animController.getState(), animController.getActivePose());
   },
 });
 
-// Populate 36-Clip Co-Speech Inspector Dropdown grouped by linguistic category
+// Populate 40-Clip Co-Speech Inspector Dropdown grouped by linguistic category
 bankCountPill.textContent = `${CO_SPEECH_GESTURE_BANK.length} Gestures`;
 const CATEGORY_TITLES = {
-  head_prosody: 'Head & Gaze Prosody (Mocap + Micro)',
-  beat: 'Subtle Prosodic Beats (Coat-Safe Micro)',
-  discourse: 'Continuous Discourse & Stance (Mocap)',
-  deictic_iconic: 'Deictic & Self-Reference (Mocap + Micro)',
-  epistemic: 'Thinking & Epistemic Uncertainty (Mocap + Micro)',
-  affective: 'Affective & Social Emblems (Mocap)',
+  head_prosody: 'Head, Gaze & Stance (13 Isolated Mocap)',
+  beat: 'Prosodic Hand Beats (4 Palm-Supinated)',
+  discourse: 'Discourse & Phrasing Flow (4 Clips)',
+  deictic_iconic: 'Deictic, Counting & Framing (8 Clips)',
+  epistemic: 'Thinking & Epistemic Shrugs (5 Clips)',
+  affective: 'Affective & Persona Emblems (6 Clips)',
 };
 for (const [catKey, catTitle] of Object.entries(CATEGORY_TITLES)) {
   const optGroup = document.createElement('optgroup');
@@ -297,7 +304,7 @@ async function bootAvatar(primaryUrl = '/models/kei_v1.0.vrm') {
     const { vrm, loadedUrl } = await avatarManager.loadVRMWithFallback(primaryUrl, '/models/avatar.vrm');
 
     const isKei = loadedUrl.includes('kei') || primaryUrl.startsWith('blob:');
-    modelBadge.textContent = isKei ? 'kei_v1.0.vrm · 36 Co-Speech Clips' : 'Fallback VRM 1.0';
+    modelBadge.textContent = isKei ? 'kei_v1.0.vrm · 40 Co-Speech Clips' : 'Fallback VRM 1.0';
 
     if (!animController.getCurrentPlatform()) {
       animController.setPlatform(deskPlatforms.spawnPlatform, true);
@@ -501,6 +508,12 @@ renderer.setAnimationLoop((nowMs) => {
 
   // STAGE 3: Apply Kei's 41 Japanese facial shape keys + real-time Speech Visemes AFTER `vrm.update(dt)`!
   expressionController.update(elapsedSec, dt, avatarManager.getVRM(), camera.position, visemes);
+  if (expressionController.getPreset() !== lastSyncedFace) {
+    syncFaceButtons();
+  }
+  if (!prosody.speaking && !animController.getActiveCoSpeechGesture() && gestureLabel.textContent !== 'Idle · Ready') {
+    gestureLabel.textContent = 'Idle · Ready';
+  }
 
   // Update surface drop & click-to-walk destination rings
   touchController.update(elapsedSec, animState);

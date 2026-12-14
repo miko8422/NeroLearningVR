@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { createVRMAnimationClip } from '@pixiv/three-vrm-animation';
 import { buildKeiCGClips, ensureRelaxedFingersOnClip } from './cgClips.js';
-import { buildMicroCoSpeechClips, makeUpperBodyOverlayClip } from '../speech/coSpeechGestureClips.js';
+import {
+  buildMicroCoSpeechClips,
+  makeHeadTorsoOnlyClip,
+  makeCoatProjectedGestureClip,
+} from '../speech/coSpeechGestureClips.js';
 import { CO_SPEECH_GESTURE_BANK } from '../speech/coSpeechDirector.js';
 
 /**
@@ -198,19 +202,27 @@ export function createAnimationController({ avatarManager, expressionController,
       actions[key] = mixer.clipAction(clip);
     }
 
-    // 2. Build Kei's 4 bespoke CG multi-keyframe spline clips
+    // 2. Build Kei's bespoke `kei_standby` + 4 iconic CG multi-keyframe spline clips
     const cgClips = buildKeiCGClips(vrm);
     for (const [key, clip] of Object.entries(cgClips)) {
       actions[key] = mixer.clipAction(clip);
     }
 
-    // 3. Build the 36 Upper-Body Masked Co-Speech Gesture Overlay Actions!
-    //    (28 mocap .vrma upper-body overlays + 8 coat-safe subtle micro-gesture spline clips)
+    // 3. Build the 40 Zero-Collision Co-Speech Gesture Overlay Actions:
+    //    - 13 `vrma-head` clips (channel-isolated to spine/chest/neck/head -> zero arm projection bugs!)
+    //    - 7  `vrma-proj` clips (coat-projected active hand mocap + stripped passive arms!)
+    //    - 20 `kei-micro` clips (multi-phase, palm-supinated subtle conversational sub-clips!)
     for (const entry of CO_SPEECH_GESTURE_BANK) {
-      if (entry.source === 'vrma' && fullClips[entry.id]) {
-        const upperClip = makeUpperBodyOverlayClip(fullClips[entry.id], vrm, `cospeech_${entry.id}`);
-        ensureRelaxedFingersOnClip(upperClip, vrm, 0.78);
-        overlayActions[entry.id] = mixer.clipAction(upperClip);
+      if (entry.source === 'vrma-head' && fullClips[entry.id]) {
+        const htClip = makeHeadTorsoOnlyClip(fullClips[entry.id], vrm, `cospeech_${entry.id}`);
+        overlayActions[entry.id] = mixer.clipAction(htClip);
+      } else if (entry.source === 'vrma-proj' && fullClips[entry.id]) {
+        const projClip = makeCoatProjectedGestureClip(fullClips[entry.id], vrm, {
+          newName: `cospeech_${entry.id}`,
+          activeArms: entry.arms || 'both',
+          fingerStyle: entry.fingers || 'open',
+        });
+        overlayActions[entry.id] = mixer.clipAction(projClip);
       }
     }
     const microClips = buildMicroCoSpeechClips(vrm);
@@ -224,7 +236,7 @@ export function createAnimationController({ avatarManager, expressionController,
     state = AVATAR_STATE.IDLE;
     stateTime = 0;
     expressionController.setPreset('cool_default');
-    fadeToClip('idle_loop', 0.15, false);
+    fadeToClip(actions.kei_standby ? 'kei_standby' : 'idle_loop', 0.15, false);
     notifyState();
   }
 
@@ -273,9 +285,9 @@ export function createAnimationController({ avatarManager, expressionController,
     sitSubPhase = 'none';
     hasWalkGoal = false;
     idleRoamTimer = 5.5 + Math.random() * 4.0;
-    idleLookTimer = 9.0 + Math.random() * 5.0;
-    expressionController.setPreset('cool_default');
-    fadeToClip('idle_loop', 0.32, false, 1.0);
+    idleLookTimer = 10.0 + Math.random() * 5.0;
+    expressionController.returnToBase();
+    fadeToClip(actions.kei_standby ? 'kei_standby' : 'idle_loop', 0.32, false, 1.0);
     notifyState();
   }
 
@@ -467,18 +479,16 @@ export function createAnimationController({ avatarManager, expressionController,
    * Layers one of the 36 Upper-Body Co-Speech Gestures smoothly on top of Kei's current
    * standing (`idle_loop`) or seated (`idle_sit`) base posture using prosody-modulated blend weights!
    */
-  function playCoSpeechOverlay({ gestureId, alpha = 0.65, speed = 1.0, face = null }) {
+  function playCoSpeechOverlay({ gestureId, alpha = 0.70, speed = 1.0, face = null, faceDuration = 2.0 }) {
     if (!mixer || !overlayActions[gestureId]) return false;
     if (state === AVATAR_STATE.DRAGGED || state === AVATAR_STATE.WALK) return false;
 
-    // If holding a static CG prop pose (e.g. Eat Donut), return base layer to standing idle so hands can gesture!
     if (state === AVATAR_STATE.POSE) {
       enterIdle();
     }
 
     const nextOverlay = overlayActions[gestureId];
-    // PropertyMixer relative weight so upper body blends at exact `alpha` ratio over weight-1.0 base layer!
-    const clampedAlpha = Math.max(0.32, Math.min(0.86, alpha));
+    const clampedAlpha = Math.max(0.35, Math.min(0.86, alpha));
     const relWeight = clampedAlpha / (1.0 - clampedAlpha);
 
     if (activeOverlayAction && activeOverlayAction !== nextOverlay) {
@@ -495,15 +505,15 @@ export function createAnimationController({ avatarManager, expressionController,
     nextOverlay.play();
 
     const clipDur = nextOverlay.getClip().duration / Math.max(0.2, speed);
-    // Cap long continuous clips (`sit_talk`, `weight_shift`, `idle_look`) to a natural 3.2s conversational phrase
     const phraseDur = Math.min(3.4, clipDur);
     overlayFadeTimer = Math.max(0.25, phraseDur - 0.34);
     overlayFadingOut = false;
     activeOverlayAction = nextOverlay;
     activeOverlayId = gestureId;
 
+    // Trigger cooperative facial expression with automatic timed return to baseline face!
     if (face) {
-      expressionController.setPreset(face);
+      expressionController.setTemporaryPreset(face, Math.min(phraseDur, faceDuration || phraseDur));
     }
     return true;
   }
@@ -538,16 +548,13 @@ export function createAnimationController({ avatarManager, expressionController,
       lookVec.subVectors(cameraPos, anchor.position);
       targetFacingYaw = Math.atan2(lookVec.x, lookVec.z);
 
-      // Subtle natural idle variety (`idle_look` glance around, then back to `idle_loop`)
+      // Subtle natural idle glance using head/torso-isolated overlay so her hands stay 100% coat-clear!
       idleLookTimer -= dt;
       if (idleLookTimer <= 0) {
-        if (activeClipName === 'idle_loop' && actions.idle_look) {
-          fadeToClip('idle_look', 0.45, false, 1.0);
-          idleLookTimer = 6.5;
-        } else {
-          fadeToClip('idle_loop', 0.45, false, 1.0);
-          idleLookTimer = 11.0 + Math.random() * 6.0;
+        if (!activeOverlayId && overlayActions.idle_look) {
+          playCoSpeechOverlay({ gestureId: 'idle_look', alpha: 0.55, speed: 1.0, face: null });
         }
+        idleLookTimer = 11.0 + Math.random() * 6.0;
       }
 
       if (autoRoamEnabled) {

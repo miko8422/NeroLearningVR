@@ -414,11 +414,11 @@ export function createVRMAvatarManager(scene) {
       if (lIdx && rIdx) {
         lIdx.getWorldPosition(leftHandPos);
         rIdx.getWorldPosition(rightHandPos);
-        // Center the dainty donut cleanly between her non-overlapping left & right fingers right at lip height!
+        // Nestle the donut directly inside her inward-facing palms & curved fingers!
         donutProp.position.lerpVectors(leftHandPos, rightHandPos, 0.5);
-        const forward = new THREE.Vector3(0, -0.007, 0.004).applyEuler(anchor.rotation);
+        const forward = new THREE.Vector3(0, -0.002, -0.002).applyEuler(anchor.rotation);
         donutProp.position.add(forward);
-        donutProp.rotation.set(0.18, anchor.rotation.y, Math.sin(time * 8.5) * 0.05);
+        donutProp.rotation.set(0.16, anchor.rotation.y, Math.sin(time * 8.5) * 0.05);
       }
     }
 

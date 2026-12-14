@@ -20,13 +20,13 @@ import { addBoneTrack, addRelaxedFingers } from '../avatar/cgClips.js';
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
 
-// Kei's natural relaxed downward arm hang (`±70°`, slight natural coat overlap allowed!)
-const REST_L_UPPER = [-2, -3, -70];
-const REST_R_UPPER = [-2, 3, 70];
-const REST_L_LOWER = [7, -8, 5];
-const REST_R_LOWER = [7, 8, -5];
-const REST_L_HAND = [-2, 5, 4];
-const REST_R_HAND = [-2, -5, -4];
+// Kei's natural vertical downward arm hang (`±78°` — sleeves hang straight down with gravity!)
+const REST_L_UPPER = [-2, -2, -78];
+const REST_R_UPPER = [-2, 2, 78];
+const REST_L_LOWER = [4, -5, 0];
+const REST_R_LOWER = [4, 5, 0];
+const REST_L_HAND = [0, 4, 6];
+const REST_R_HAND = [0, -4, -6];
 
 function addPointingFingers(tracks, vrm, side, times) {
   const s = side === 'left' ? 1 : -1;
@@ -146,7 +146,7 @@ export function makeCoatProjectedGestureClip(
         _q.set(vals[i], vals[i + 1], vals[i + 2], vals[i + 3]);
         _e.setFromQuaternion(_q, 'XYZ');
         const forwardLift = Math.abs(THREE.MathUtils.radToDeg(_e.x));
-        const maxAdductDeg = forwardLift > 32 ? 72 : 69;
+        const maxAdductDeg = forwardLift > 32 ? 78 : 76;
         if (isLeft) {
           const zDeg = THREE.MathUtils.radToDeg(_e.z);
           if (zDeg < -maxAdductDeg) {

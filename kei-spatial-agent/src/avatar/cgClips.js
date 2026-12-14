@@ -197,27 +197,29 @@ export function buildKeiCGClips(vrm) {
       [5, -8, 7],
     ]);
 
-    // Right elbow winged wide out to the side (elbow.x = -0.32) so puffy sleeve never blocks her eyes,
-    // while right fingers reach delicately behind her right ear ([-0.118, 1.436, +0.009])!
+    // Right upper arm lowered naturally (`uz = 62°`, elbow down at y = 1.14m so the oversized
+    // Millennium jacket sleeve hangs cleanly with gravity), wrist positioned outside her right
+    // hair envelope (`[-0.238, 1.385, +0.116]`) so the cuff never clips her cheek or hair,
+    // and fingertips angled inward (`[-0.142, 1.43, +0.086]`) to brush her hair behind her ear!
     addBoneTrack(tracks, vrm, 'rightShoulder', times, [
-      [0, 0, -6],
-      [0, 0, -8],
-      [0, 0, -6],
+      [0, 4, -4],
+      [0, 4, -6],
+      [0, 4, -4],
     ]);
     addBoneTrack(tracks, vrm, 'rightUpperArm', times, [
-      [-10, -10, 5],
-      [-12, -10, 3],
-      [-10, -10, 5],
+      [-40, -20, 62],
+      [-42, -20, 60],
+      [-40, -20, 62],
     ]);
     addBoneTrack(tracks, vrm, 'rightLowerArm', times, [
-      [45, 20, -154],
-      [48, 22, -156],
-      [45, 20, -154],
+      [60, 0, -138],
+      [62, 2, -141],
+      [60, 0, -138],
     ]);
     addBoneTrack(tracks, vrm, 'rightHand', times, [
-      [8, -12, 18],
-      [12, -15, 14],
-      [8, -12, 18],
+      [-28, 52, -44],
+      [-32, 55, -48],
+      [-28, 52, -44],
     ]);
 
     // Left arm resting shyly down at her side

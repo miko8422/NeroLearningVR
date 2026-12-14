@@ -60,6 +60,14 @@ export function createDeskPlatforms() {
   roomBackdrop.add(ledStrip);
   group.add(roomBackdrop);
 
+  // Group all virtual desk furniture together so AR Passthrough mode can hide virtual props
+  // while keeping lighting, drop lasers, walk rings, and real-room AR surface planes active!
+  const virtualFurnitureGroup = new THREE.Group();
+  virtualFurnitureGroup.name = 'VirtualDeskFurniture';
+  group.add(virtualFurnitureGroup);
+  let virtualFurnitureVisible = true;
+  let arModeActive = false;
+
   // Materials
   const woodMat = new THREE.MeshStandardMaterial({ color: 0xb68d65, roughness: 0.62 });
   const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x242c3d, roughness: 0.42, metalness: 0.35 });
@@ -73,12 +81,13 @@ export function createDeskPlatforms() {
   debugHelpers.visible = false;
   group.add(debugHelpers);
 
-  function registerPlatform({ id, name, mesh, surfaceY, navBounds, canEdgeSit = false }) {
+  function registerPlatform({ id, name, mesh, surfaceY, navBounds, canEdgeSit = false, isVirtual = true }) {
     mesh.receiveShadow = true;
     mesh.userData.platformId = id;
+    mesh.userData.isVirtual = isVirtual;
     raycastMeshes.push(mesh);
 
-    const plat = { id, name, mesh, surfaceY, navBounds, canEdgeSit };
+    const plat = { id, name, mesh, surfaceY, navBounds, canEdgeSit, isVirtual };
     platforms.push(plat);
 
     // Build debug wireframe rectangle showing the walkable NavBounds on top of this surface
@@ -107,13 +116,13 @@ export function createDeskPlatforms() {
   const deskZ = -0.45;
   const deskMesh = new THREE.Mesh(new THREE.BoxGeometry(deskW, deskThickness, deskD), woodMat);
   deskMesh.position.set(0, 0.75 - deskThickness / 2, deskZ);
-  group.add(deskMesh);
+  virtualFurnitureGroup.add(deskMesh);
 
   for (const lx of [-0.84, 0.84]) {
     for (const lz of [-0.36, 0.36]) {
       const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.725, 0.05), darkMetalMat);
       leg.position.set(lx, 0.3625, deskZ + lz);
-      group.add(leg);
+      virtualFurnitureGroup.add(leg);
     }
   }
 
@@ -131,7 +140,7 @@ export function createDeskPlatforms() {
   // -------------------------------------------------------------------------
   const matMesh = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.006, 0.40), matSurfaceMat);
   matMesh.position.set(0, 0.753, -0.32);
-  group.add(matMesh);
+  virtualFurnitureGroup.add(matMesh);
 
   const spawnPlatform = registerPlatform({
     id: 'desk-mat',
@@ -148,29 +157,29 @@ export function createDeskPlatforms() {
   const riserMesh = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.022, 0.24), shelfMat);
   riserMesh.position.set(0, 0.87 - 0.011, -0.70);
   riserMesh.castShadow = true;
-  group.add(riserMesh);
+  virtualFurnitureGroup.add(riserMesh);
 
   for (const rx of [-0.28, 0.28]) {
     const rLeg = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.10, 0.20), darkMetalMat);
     rLeg.position.set(rx, 0.80, -0.70);
-    group.add(rLeg);
+    virtualFurnitureGroup.add(rLeg);
   }
 
   // Ultrawide monitor sitting behind the riser's front ledge so Kei can stand/sit in front of screen!
   const monNeck = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.26, 0.04), darkMetalMat);
   monNeck.position.set(0, 1.00, -0.79);
-  group.add(monNeck);
+  virtualFurnitureGroup.add(monNeck);
 
   const monPanel = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.44, 0.028), darkMetalMat);
   monPanel.position.set(0, 1.17, -0.77);
-  group.add(monPanel);
+  virtualFurnitureGroup.add(monPanel);
 
   const monScreen = new THREE.Mesh(
     new THREE.PlaneGeometry(0.88, 0.40),
     new THREE.MeshBasicMaterial({ color: 0x132038 })
   );
   monScreen.position.set(0, 1.17, -0.755);
-  group.add(monScreen);
+  virtualFurnitureGroup.add(monScreen);
 
   registerPlatform({
     id: 'monitor-riser',
@@ -195,7 +204,7 @@ export function createDeskPlatforms() {
     bMesh.rotation.y = (i - 1) * 0.04;
     bMesh.castShadow = true;
     bMesh.receiveShadow = true;
-    group.add(bMesh);
+    virtualFurnitureGroup.add(bMesh);
     topBookMesh = bMesh;
   });
 
@@ -214,7 +223,7 @@ export function createDeskPlatforms() {
   const wallShelf = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.032, 0.26), shelfMat);
   wallShelf.position.set(0.54, 1.38 - 0.016, -0.78);
   wallShelf.castShadow = true;
-  group.add(wallShelf);
+  virtualFurnitureGroup.add(wallShelf);
 
   registerPlatform({
     id: 'wall-shelf',
@@ -232,7 +241,76 @@ export function createDeskPlatforms() {
   );
   mug.position.set(0.64, 0.797, -0.36);
   mug.castShadow = true;
-  group.add(mug);
+  virtualFurnitureGroup.add(mug);
+
+  // -------------------------------------------------------------------------
+  // PLATFORM 6: Movable AR Real-Room Walkable Surface (`pico-ar-surface`)
+  // -------------------------------------------------------------------------
+  const arSurfaceGroup = new THREE.Group();
+  arSurfaceGroup.visible = false;
+  group.add(arSurfaceGroup);
+
+  const arCatcherMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.76, 0.012, 0.56),
+    new THREE.MeshBasicMaterial({
+      color: 0x56ccf2,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    })
+  );
+  arCatcherMesh.visible = false;
+  group.add(arCatcherMesh);
+
+  // Subtle holographic Millennium anchor ring showing Kei's real-world walkable zone
+  const arZoneRingMat = new THREE.MeshBasicMaterial({
+    color: 0x56ccf2,
+    transparent: true,
+    opacity: 0.18,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const arZoneRing = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.252, 48), arZoneRingMat);
+  arZoneRing.rotation.x = -Math.PI / 2;
+  arSurfaceGroup.add(arZoneRing);
+
+  const arInnerGlowMat = new THREE.MeshBasicMaterial({
+    color: 0x56ccf2,
+    transparent: true,
+    opacity: 0.05,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const arInnerGlow = new THREE.Mesh(new THREE.CircleGeometry(0.24, 48), arInnerGlowMat);
+  arInnerGlow.rotation.x = -Math.PI / 2;
+  arSurfaceGroup.add(arInnerGlow);
+
+  let arPulseFlash = 0;
+
+  const arSurfacePlatform = registerPlatform({
+    id: 'pico-ar-surface',
+    name: 'PICO Real Room Surface',
+    mesh: arCatcherMesh,
+    surfaceY: 0.75,
+    navBounds: { minX: -0.34, maxX: 0.34, minZ: -0.82, maxZ: -0.28 },
+    canEdgeSit: true,
+    isVirtual: false,
+  });
+
+  function placeARSurfaceAt(x, y, z, halfW = 0.34, halfD = 0.26) {
+    arCatcherMesh.position.set(x, y - 0.006, z);
+    arCatcherMesh.scale.set((halfW * 2) / 0.76, 1, (halfD * 2) / 0.56);
+    arCatcherMesh.updateMatrixWorld(true);
+
+    arSurfaceGroup.position.set(x, y + 0.002, z);
+    arSurfacePlatform.surfaceY = y;
+    arSurfacePlatform.navBounds.minX = x - halfW;
+    arSurfacePlatform.navBounds.maxX = x + halfW;
+    arSurfacePlatform.navBounds.minZ = z - halfD;
+    arSurfacePlatform.navBounds.maxZ = z + halfD;
+    arPulseFlash = 1.0;
+    return arSurfacePlatform;
+  }
 
   // -------------------------------------------------------------------------
   // TARGET DROP INDICATOR (Glowing Landing Ring + Vertical Drop Laser!)
@@ -286,14 +364,24 @@ export function createDeskPlatforms() {
   const downDir = new THREE.Vector3(0, -1, 0);
   const rayOrigin = new THREE.Vector3();
 
+  function getActiveRaycastMeshes() {
+    return raycastMeshes.filter((m) => {
+      if (!m.visible) return false;
+      if (m.userData.isVirtual && !virtualFurnitureVisible) return false;
+      return true;
+    });
+  }
+
   /**
    * Casts a ray straight down from `(x, y, z)` to find the highest valid
    * platform surface directly underneath Kei while she is being dragged!
    */
   function findPlatformBelow(x, y, z) {
+    const activeMeshes = getActiveRaycastMeshes();
+    if (activeMeshes.length === 0) return null;
     rayOrigin.set(x, y + 0.12, z);
     downRaycaster.set(rayOrigin, downDir);
-    const hits = downRaycaster.intersectObjects(raycastMeshes, false);
+    const hits = downRaycaster.intersectObjects(activeMeshes, false);
     if (hits.length === 0) return null;
 
     // Pick topmost hit
@@ -315,7 +403,9 @@ export function createDeskPlatforms() {
    * Raycasts from camera pointer onto any walkable platform surface for Click-to-Walk!
    */
   function raycastWalkSurface(raycaster) {
-    const hits = raycaster.intersectObjects(raycastMeshes, false);
+    const activeMeshes = getActiveRaycastMeshes();
+    if (activeMeshes.length === 0) return null;
+    const hits = raycaster.intersectObjects(activeMeshes, false);
     if (hits.length === 0) return null;
 
     const topHit = hits[0];
@@ -371,18 +461,49 @@ export function createDeskPlatforms() {
       surfaceY,
       navBounds,
       canEdgeSit: false,
+      isVirtual: false,
     });
+  }
+
+  function setVirtualFurnitureVisible(v) {
+    virtualFurnitureVisible = !!v;
+    virtualFurnitureGroup.visible = virtualFurnitureVisible;
+  }
+
+  function setARMode(enabled, showVirtualDesk = false) {
+    arModeActive = !!enabled;
+    roomBackdrop.visible = !arModeActive;
+    setVirtualFurnitureVisible(arModeActive ? showVirtualDesk : true);
+    arSurfaceGroup.visible = arModeActive;
+    arCatcherMesh.visible = arModeActive;
+  }
+
+  function updateARVisuals(dt, time) {
+    if (!arSurfaceGroup.visible) return;
+    arPulseFlash = Math.max(0, arPulseFlash - dt * 1.4);
+    const breath = 0.14 + 0.04 * Math.sin(time * 2.4);
+    arZoneRingMat.opacity = Math.min(0.85, breath + arPulseFlash * 0.62);
+    arInnerGlowMat.opacity = Math.min(0.28, 0.03 + arPulseFlash * 0.22);
+    const s = 1.0 + arPulseFlash * 0.08;
+    arZoneRing.scale.setScalar(s);
   }
 
   return {
     group,
     platforms,
     spawnPlatform,
+    arSurfacePlatform,
+    placeARSurfaceAt,
     findPlatformBelow,
     raycastWalkSurface,
     updateDropIndicator,
     updateWalkGoalIndicator,
+    updateARVisuals,
     addARPlanePlatform,
+    setARMode,
+    isARMode: () => arModeActive,
+    setVirtualFurnitureVisible,
+    isVirtualFurnitureVisible: () => virtualFurnitureVisible,
     setDebugVisible(v) {
       debugHelpers.visible = v;
     },

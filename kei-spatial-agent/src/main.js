@@ -8,6 +8,7 @@ import { createAnimationController, AVATAR_STATE } from './avatar/animationContr
 import { createTouchController } from './interaction/touchController.js';
 import { createSpeechEngine } from './speech/speechEngine.js';
 import { createCoSpeechDirector, CO_SPEECH_GESTURE_BANK } from './speech/coSpeechDirector.js';
+import { createXRSpatialController } from './xr/xrSpatialController.js';
 
 /**
  * ============================================================================
@@ -75,6 +76,7 @@ const colliderBtn = document.getElementById('collider-btn');
 const vrmFileInput = document.getElementById('vrm-file-input');
 const dropOverlay = document.getElementById('drop-overlay');
 const xrBtn = document.getElementById('xr-btn');
+const picoArHeroBtn = document.getElementById('pico-ar-hero-btn');
 const walkBtn = document.getElementById('walk-btn');
 const sitBtn = document.getElementById('sit-btn');
 const poseBtns = Array.from(document.querySelectorAll('.pose-btn'));
@@ -302,6 +304,20 @@ const touchController = createTouchController({
   },
 });
 
+const xrSpatialController = createXRSpatialController({
+  renderer,
+  scene,
+  avatarManager,
+  animController,
+  expressionController,
+  deskPlatforms,
+  speechEngine,
+  demoScripts: DEMO_SCRIPTS,
+  onPlatformChanged: (plat) => {
+    platformLabel.textContent = plat.name;
+  },
+});
+
 // ============================================================================
 // BOOT KEI VRM 1.0 + 43 MOTION-CAPTURED .VRMA CLIPS + 36 CO-SPEECH OVERLAYS
 // ============================================================================
@@ -453,32 +469,56 @@ async function initWebXR() {
   const mode = arOk ? 'immersive-ar' : 'immersive-vr';
   xrBtn.disabled = false;
   xrBtn.classList.add('active');
-  xrBtn.textContent = arOk ? '🥽 Enter PICO AR' : '🥽 Enter VR';
+  xrBtn.textContent = arOk ? '🥽 Enter PICO AR (Place in Room)' : '🥽 Enter VR';
+
+  if (picoArHeroBtn) {
+    picoArHeroBtn.classList.remove('hidden');
+    picoArHeroBtn.textContent = arOk
+      ? '🥽 PINCH HERE TO PLACE KEI IN PICO AR ROOM'
+      : '🥽 PINCH HERE TO ENTER XR';
+  }
 
   let session = null;
-  xrBtn.addEventListener('click', async () => {
+  async function launchOrExitXR() {
     if (session) {
       await session.end();
       return;
     }
     session = await navigator.xr.requestSession(mode, {
-      optionalFeatures: ['local-floor', 'hand-tracking', 'passthrough', 'plane-detection', 'hit-test'],
+      optionalFeatures: [
+        'local-floor',
+        'bounded-floor',
+        'hand-tracking',
+        'passthrough',
+        'plane-detection',
+        'mesh-detection',
+        'hit-test',
+      ],
     });
     if (arOk) {
-      deskPlatforms.setRoomBackdropVisible(false);
+      deskPlatforms.setARMode(true, false);
       renderer.setClearColor(0x000000, 0);
+    } else {
+      deskPlatforms.setARMode(true, true);
     }
     hud.style.display = 'none';
 
     session.addEventListener('end', () => {
       session = null;
-      deskPlatforms.setRoomBackdropVisible(true);
+      xrSpatialController.detachSession(camera);
+      deskPlatforms.setARMode(false);
       renderer.setClearColor(0x101726, 1);
       hud.style.display = '';
     });
 
     await renderer.xr.setSession(session);
-  });
+    await xrSpatialController.attachSession(session);
+  }
+
+  xrBtn.addEventListener('click', launchOrExitXR);
+  if (picoArHeroBtn) {
+    picoArHeroBtn.addEventListener('click', launchOrExitXR);
+  }
 }
 
 initWebXR();
@@ -495,35 +535,42 @@ renderer.xr.addEventListener('sessionend', () => {
   isInXR = false;
 });
 
-renderer.setAnimationLoop((nowMs) => {
+renderer.setAnimationLoop((nowMs, xrFrame) => {
   const dt = Math.min((nowMs - lastMs) / 1000, 0.05);
   lastMs = nowMs;
   const elapsedSec = nowMs / 1000;
+
+  if (isInXR) {
+    xrSpatialController.update(elapsedSec, dt, xrFrame);
+  }
+  const activeViewerPos = isInXR ? xrSpatialController.getEyeTargetPosition() : camera.position;
 
   // STAGE 0: Update Acoustic/Phoneme Visemes (`あ/い/う/え/お`) + Live Prosody & Co-Speech Director
   const { visemes, prosody } = speechEngine.update(dt);
   coSpeechDirector.update(dt, prosody);
 
-  // Update real-time UI Viseme & Prosody telemetry bars
-  visemeBars.aa.style.height = `${Math.max(2, Math.round(visemes['あ'] * 100))}%`;
-  visemeBars.ih.style.height = `${Math.max(2, Math.round(visemes['い'] * 100))}%`;
-  visemeBars.ou.style.height = `${Math.max(2, Math.round(visemes['う'] * 100))}%`;
-  visemeBars.ee.style.height = `${Math.max(2, Math.round(visemes['え'] * 100))}%`;
-  visemeBars.oh.style.height = `${Math.max(2, Math.round(visemes['お'] * 100))}%`;
-  visemeBars.rms.style.height = `${Math.max(2, Math.round(prosody.rms * 100))}%`;
+  // Update real-time UI Viseme & Prosody telemetry bars (desktop HUD)
+  if (!isInXR) {
+    visemeBars.aa.style.height = `${Math.max(2, Math.round(visemes['あ'] * 100))}%`;
+    visemeBars.ih.style.height = `${Math.max(2, Math.round(visemes['い'] * 100))}%`;
+    visemeBars.ou.style.height = `${Math.max(2, Math.round(visemes['う'] * 100))}%`;
+    visemeBars.ee.style.height = `${Math.max(2, Math.round(visemes['え'] * 100))}%`;
+    visemeBars.oh.style.height = `${Math.max(2, Math.round(visemes['お'] * 100))}%`;
+    visemeBars.rms.style.height = `${Math.max(2, Math.round(prosody.rms * 100))}%`;
+  }
 
-  // STAGE 1: Advance THREE.AnimationMixer (Base Layer + 36-Clip Upper-Body Co-Speech Layer)
-  const animState = animController.update(elapsedSec, dt, camera.position);
+  // STAGE 1: Advance THREE.AnimationMixer (Base Layer + 40-Clip Upper-Body Co-Speech Layer)
+  const animState = animController.update(elapsedSec, dt, activeViewerPos);
 
   // STAGE 2: Step VRM 1.0 (`vrm.update(dt)` -> normalized-to-raw bones + 22 SpringBone chains + zero-sink foot lock + props)
   avatarManager.update(elapsedSec, dt, animState);
 
   // STAGE 3: Apply Kei's 41 Japanese facial shape keys + real-time Speech Visemes AFTER `vrm.update(dt)`!
-  expressionController.update(elapsedSec, dt, avatarManager.getVRM(), camera.position, visemes);
-  if (expressionController.getPreset() !== lastSyncedFace) {
+  expressionController.update(elapsedSec, dt, avatarManager.getVRM(), activeViewerPos, visemes);
+  if (!isInXR && expressionController.getPreset() !== lastSyncedFace) {
     syncFaceButtons();
   }
-  if (!prosody.speaking && !animController.getActiveCoSpeechGesture() && gestureLabel.textContent !== 'Idle · Ready') {
+  if (!isInXR && !prosody.speaking && !animController.getActiveCoSpeechGesture() && gestureLabel.textContent !== 'Idle · Ready') {
     gestureLabel.textContent = 'Idle · Ready';
   }
 

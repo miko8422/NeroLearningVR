@@ -173,6 +173,32 @@ body {
   box-shadow: 0 0 16px var(--accent-glow);
 }
 
+.pico-ar-hero {
+  align-self: center;
+  margin-top: 6px;
+  padding: 13px 26px;
+  border-radius: 999px;
+  border: 2px solid #56ccf2;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.92), rgba(236, 72, 153, 0.88));
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 8px 28px rgba(86, 204, 242, 0.45);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.pico-ar-hero:hover {
+  transform: scale(1.03);
+  box-shadow: 0 10px 34px rgba(236, 72, 153, 0.55);
+}
+
+.pico-ar-hero.hidden {
+  display: none;
+}
+
 .chip-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;

@@ -180,7 +180,9 @@ export function createVRMAvatarManager(scene) {
 
   let currentVRM = null;
   let chibiEnabled = false; // Default to clean sculpted proportions; 1-click toggle to Cafe Chibi!
+  let sizeMultiplier = 1.0; // 1.0 = 42cm Desk Companion, 1.55 = 65cm Tabletop, 2.6 = 110cm Room-Scale!
   let baseModelScale = 0.28;
+  let unscaledSoleClearance = 0.054;
   let soleClearance = 0.015; // World-space distance from lowest foot/toe bone to bottom of shoe sole
 
   const _vFootL = new THREE.Vector3();
@@ -232,19 +234,29 @@ export function createVRMAvatarManager(scene) {
     anchor.updateMatrixWorld(true);
   }
 
-  function applyProportionScale() {
+  function applyProportionScale(recalibrateTPose = false) {
     if (!currentVRM) return;
     const headRaw = currentVRM.humanoid?.getRawBoneNode('head');
     if (headRaw) {
       headRaw.scale.setScalar(chibiEnabled ? 1.28 : 1.0);
     }
-    const targetScale = chibiEnabled ? baseModelScale * 0.88 : baseModelScale;
+    const targetScale = (chibiEnabled ? baseModelScale * 0.88 : baseModelScale) * sizeMultiplier;
     currentVRM.scene.scale.setScalar(targetScale);
-    calibrateFootClearance(currentVRM);
+    if (recalibrateTPose) {
+      calibrateFootClearance(currentVRM);
+      unscaledSoleClearance = soleClearance / Math.max(0.001, targetScale);
+    } else {
+      soleClearance = unscaledSoleClearance * targetScale;
+    }
+
+    footShadow.scale.setScalar(sizeMultiplier);
+    bodyHitbox.scale.setScalar(sizeMultiplier);
+    donutProp.scale.setScalar(sizeMultiplier);
+    heartBadge.scale.set(0.095 * sizeMultiplier, 0.095 * sizeMultiplier, 1);
 
     // CRITICAL FOR @pixiv/three-vrm:
     // VRMSpringBone evaluates collider sphere/capsule radii, hitRadius, stiffness, and gravity
-    // in UNSCALED world-space meters! Scale them proportionally to `targetScale` (~0.26x)
+    // in UNSCALED world-space meters! Scale them proportionally to `targetScale`
     // and reset spring tails so Kei's long silver hair & Millennium coat drape naturally!
     if (currentVRM.springBoneManager) {
       for (const col of currentVRM.springBoneManager.colliders) {
@@ -313,7 +325,7 @@ export function createVRMAvatarManager(scene) {
 
     currentVRM = vrm;
     anchor.add(vrm.scene);
-    applyProportionScale();
+    applyProportionScale(true);
 
     return { vrm, loadedUrl };
   }
@@ -389,18 +401,18 @@ export function createVRMAvatarManager(scene) {
 
     if (headBone) {
       headBone.getWorldPosition(headWorldPos);
-      headHitbox.position.set(headWorldPos.x, headWorldPos.y + 0.032, headWorldPos.z);
-      headHitbox.scale.setScalar(chibiEnabled ? 1.18 : 1.0);
+      headHitbox.position.set(headWorldPos.x, headWorldPos.y + 0.032 * sizeMultiplier, headWorldPos.z);
+      headHitbox.scale.setScalar((chibiEnabled ? 1.18 : 1.0) * sizeMultiplier);
     } else {
-      headWorldPos.copy(anchor.position).add(new THREE.Vector3(0, 0.34, 0));
+      headWorldPos.copy(anchor.position).add(new THREE.Vector3(0, 0.34 * sizeMultiplier, 0));
       headHitbox.position.copy(headWorldPos);
     }
 
     if (chestBone) {
       chestBone.getWorldPosition(chestWorldPos);
-      bodyHitbox.position.set(chestWorldPos.x, chestWorldPos.y - 0.03, chestWorldPos.z);
+      bodyHitbox.position.set(chestWorldPos.x, chestWorldPos.y - 0.03 * sizeMultiplier, chestWorldPos.z);
     } else {
-      chestWorldPos.copy(anchor.position).add(new THREE.Vector3(0, 0.18, 0));
+      chestWorldPos.copy(anchor.position).add(new THREE.Vector3(0, 0.18 * sizeMultiplier, 0));
       bodyHitbox.position.copy(chestWorldPos);
     }
 
@@ -464,10 +476,16 @@ export function createVRMAvatarManager(scene) {
     },
     setChibiMode(enabled) {
       chibiEnabled = enabled;
-      applyProportionScale();
+      applyProportionScale(false);
       return chibiEnabled;
     },
     isChibiMode: () => chibiEnabled,
+    setSizeMultiplier(mult) {
+      sizeMultiplier = Math.max(0.5, Math.min(3.5, mult));
+      applyProportionScale(false);
+      return sizeMultiplier;
+    },
+    getSizeMultiplier: () => sizeMultiplier,
     setColliderDebug(visible) {
       headHitboxMat.visible = visible;
       bodyHitboxMat.visible = visible;

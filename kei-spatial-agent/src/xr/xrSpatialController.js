@@ -1,21 +1,17 @@
 import * as THREE from 'three';
 
 /**
- * PICO Space Pro WebXR Spatial Placement, Bare-Hand Knead & 3D Slate Controller (`xrSpatialController.js`)
- * --------------------------------------------------------------------------------------------------------
- * Engineered specifically for PICO Space Pro (`B3110 / swan`, Android 16, `com.picoxr.browser`):
- *   1. Clean Startup (No Stuck-On Anchor!):
- *      - Kei spawns comfortably ~0.58m in front of you on entry with `placeSurfaceMode = false`
- *        so no placement crosshair blocks your view!
- *      - Simply pinch-drag Kei directly onto any real desk, laptop, book stack, or shelf to anchor
- *        her walkable surface right where you set her down — OR click `📍 Pick Surface` on the 3D
- *        Slate when you want to point-and-knead teleport her across the room.
- *   2. Bulletproof 3-Way UI & Surface Clicking:
- *      - Works via WebXR `selectstart`/`select` (`GAZE_PINCH` / `targetRaySpace`),
- *      - Works via 25-joint `XRHand` Skeletal Thumb + Index Knead (even with hands resting low in
- *        your lap while looking at a 3D Slate button via the visible Center Gaze Cursor!),
- *      - Works via Direct Index-Fingertip Poke on the floating 3D Slate (`±6.5cm` generous depth +
- *        live finger-hover highlight + crisp WebAudio click chime!).
+ * PICO Space Pro Pure Finger-Touch WebXR Spatial Controller (`xrSpatialController.js`)
+ * ------------------------------------------------------------------------------------
+ * 100% Direct Physical Bare-Hand / Finger Control — ZERO Head-Aiming or Gaze False Triggers!
+ *   - Touch any button on the floating 3D Slate directly with your index fingertip to click
+ *     (true front-to-back push-button hysteresis + live fingertip proximity cursor + click chime).
+ *   - Pinch the top header bar of the 3D Slate with thumb + index to reposition the panel anywhere.
+ *   - Pinch Kei directly with thumb + index to lift her by the collar (`hang.vrma` + pendulum swing)
+ *     and set her down onto ANY real desk, shelf, laptop, or book stack.
+ *   - Stroke Kei's head with your fingers to pet her (`3x` unlocks CG6 Heart 💖).
+ *   - Poke Kei's torso with your index fingertip (`>︿<`).
+ *   - Tap your real desk inside Kei's walkable cyan ring with your index finger to make her walk to your finger!
  */
 
 const XR_JOINTS = [
@@ -48,27 +44,24 @@ export function createXRSpatialController({
   xrRoot.visible = false;
   scene.add(xrRoot);
 
-  // Tracked viewer target Object3D so VRM `lookAt.target` follows the real PICO headset eyes!
+  // Used ONLY so Kei's eyes make natural eye-contact with you (never triggers UI or actions!)
   const xrEyeTarget = new THREE.Object3D();
   xrEyeTarget.position.set(0, 1.2, 0.4);
   scene.add(xrEyeTarget);
 
   let activeSession = null;
   let firstFramePlaced = false;
-  // Default OFF so no floating placement anchor blocks your view! Drag Kei directly onto your
-  // real table anytime, or click `📍 Pick Surface` on the Slate to teleport her!
-  let placeSurfaceMode = false;
   let sizePresetIndex = 0;
   let slateDirty = true;
   let lastSlateRedraw = 0;
   let lastClickProcessedMs = 0;
   let flashBtnId = null;
   let flashBtnUntilMs = 0;
-  let statusBanner = '✋ Drag Kei onto your real desk, or look at a button & knead!';
+  let statusBanner = '👆 Poke buttons with your finger · Pinch Kei to move her!';
 
-  // Subtle WebAudio UI feedback chime so every 3D click is unmistakably confirmed
+  // Crisp WebAudio UI feedback click chime
   let uiAudioCtx = null;
-  function playUIChime(freq = 660) {
+  function playUIChime(freq = 680) {
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return;
@@ -78,7 +71,7 @@ export function createXRSpatialController({
       const gain = uiAudioCtx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, uiAudioCtx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(freq * 1.32, uiAudioCtx.currentTime + 0.065);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.3, uiAudioCtx.currentTime + 0.06);
       gain.gain.setValueAtTime(0.09, uiAudioCtx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.001, uiAudioCtx.currentTime + 0.085);
       osc.connect(gain);
@@ -86,14 +79,12 @@ export function createXRSpatialController({
       osc.start();
       osc.stop(uiAudioCtx.currentTime + 0.09);
     } catch {
-      // Ignore audio errors
+      // Ignore audio context errors
     }
   }
 
-  // WebXR Hit-Test & Plane Detection State
-  let viewerHitTestSource = null;
-  const controllerHitTestSources = new Map();
-  const planeMeshes = new Map(); // XRPlane -> THREE.Mesh
+  // Detected real-room horizontal planes (used only to snap Kei's shoes cleanly when you drop her near a table!)
+  const planeMeshes = new Map();
   const detectedPlanesGroup = new THREE.Group();
   xrRoot.add(detectedPlanesGroup);
 
@@ -105,60 +96,30 @@ export function createXRSpatialController({
     depthWrite: false,
   });
 
-  // =========================================================================
-  // 1. HOLOGRAPHIC SURFACE PLACEMENT RETICLE (Shown ONLY when Pick Surface is ON!)
-  // =========================================================================
-  const reticle = new THREE.Group();
-  reticle.visible = false;
-  xrRoot.add(reticle);
-
-  const retOuter = new THREE.Mesh(
-    new THREE.RingGeometry(0.085, 0.102, 40),
-    new THREE.MeshBasicMaterial({ color: 0x56ccf2, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
+  // Fingertip proximity ring projected onto the 3D Slate ONLY when your real finger is within 12cm of the Slate!
+  const fingerSlateCursor = new THREE.Mesh(
+    new THREE.RingGeometry(0.006, 0.011, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      side: THREE.DoubleSide,
+      depthTest: false,
+      transparent: true,
+      opacity: 0.95,
+    })
   );
-  retOuter.rotation.x = -Math.PI / 2;
-  reticle.add(retOuter);
-
-  const retInner = new THREE.Mesh(
-    new THREE.CircleGeometry(0.068, 36),
-    new THREE.MeshBasicMaterial({ color: 0x56ccf2, side: THREE.DoubleSide, transparent: true, opacity: 0.24 })
-  );
-  retInner.rotation.x = -Math.PI / 2;
-  reticle.add(retInner);
-
-  const retCrossGeo = new THREE.BufferGeometry().setFromPoints([
-    new THREE.Vector3(-0.11, 0.002, 0),
-    new THREE.Vector3(0.11, 0.002, 0),
-    new THREE.Vector3(0, 0.002, -0.11),
-    new THREE.Vector3(0, 0.002, 0.11),
-  ]);
-  const retCross = new THREE.LineSegments(
-    retCrossGeo,
-    new THREE.LineBasicMaterial({ color: 0xff7eb6, transparent: true, opacity: 0.88 })
-  );
-  reticle.add(retCross);
-
-  let reticleValid = false;
-  const reticleTargetPos = new THREE.Vector3();
-
-  // Visible 3D Cursor Dot on the Slate / Walk Ring (works for both Hand Ray & Gaze Aim!)
-  const aimCursorDot = new THREE.Mesh(
-    new THREE.SphereGeometry(0.0095, 14, 14),
-    new THREE.MeshBasicMaterial({ color: 0x38bdf8, depthTest: false, transparent: true, opacity: 0.95 })
-  );
-  aimCursorDot.renderOrder = 50;
-  aimCursorDot.visible = false;
-  xrRoot.add(aimCursorDot);
+  fingerSlateCursor.renderOrder = 55;
+  fingerSlateCursor.visible = false;
+  xrRoot.add(fingerSlateCursor);
 
   // =========================================================================
-  // 2. 25-JOINT BARE-HAND VISUALIZER (50 INSTANCED SPHERES)
+  // 1. 25-JOINT BARE-HAND VISUALIZER (50 INSTANCED SPHERES)
   // =========================================================================
   const totalJoints = XR_JOINTS.length * 2;
   const jointGeo = new THREE.SphereGeometry(1, 10, 8);
   const jointMat = new THREE.MeshBasicMaterial({
     color: 0x7be3ff,
     transparent: true,
-    opacity: 0.62,
+    opacity: 0.65,
   });
   const jointMesh = new THREE.InstancedMesh(jointGeo, jointMat, totalJoints);
   jointMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -168,58 +129,37 @@ export function createXRSpatialController({
   const hands = [renderer.xr.getHand(0), renderer.xr.getHand(1)];
   scene.add(hands[0], hands[1]);
 
-  // Tactile + Skeletal Knead per-hand state
   const handTactile = [0, 1].map(() => ({
     prevTipPos: new THREE.Vector3(),
     hasPrevTip: false,
     petAccum: 0,
     wasInsideBody: false,
-    wasTouchingSlate: false,
+    // Front-to-back physical push-button hysteresis for the 3D Slate (prevents bounce or back-entry!)
+    slateButtonArmed: false,
+    slatePressed: false,
+    // Desk tap-to-walk hysteresis
+    deskTapArmed: false,
     isPinching: false,
-    pinchStartMs: 0,
-    pinchConsumedByDirectGrab: false,
-    pinchFiredClick: false,
     pinchPos: new THREE.Vector3(),
   }));
 
-  // =========================================================================
-  // 3. DUAL AIM CONTROLLERS & LASER RAYS
-  // =========================================================================
-  const controllers = [0, 1].map((idx) => {
-    const ctrl = renderer.xr.getController(idx);
-    scene.add(ctrl);
-
-    const lineGeo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(0, 0, -1),
-    ]);
-    const rayLine = new THREE.Line(
-      lineGeo,
-      new THREE.LineBasicMaterial({ color: 0x56ccf2, transparent: true, opacity: 0.68 })
-    );
-    rayLine.scale.z = 1.2;
-    rayLine.visible = false;
-    ctrl.add(rayLine);
-
-    return { idx, ctrl, rayLine };
-  });
-
-  const activeKneadSelections = new Map(); // XRInputSource -> selectionState
   let directGrabHandIdx = -1;
   const directGrabOffset = new THREE.Vector3();
 
-  // Live hovered UI/surface targets updated every frame (so relaxed-hand knead always knows what you're aiming at!)
+  // Pinch-drag the 3D Slate's top title bar to place the menu wherever is comfiest for your hand!
+  let slateGrabHandIdx = -1;
+  const slateGrabOffset = new THREE.Vector3();
+
   let hoveredBtnId = null;
-  let hoveredWalkHit = null;
 
   // =========================================================================
-  // 4. DIEGETIC 3D FLOATING AR CONTROL SLATE (CanvasTexture UI)
+  // 2. DIEGETIC 3D FLOATING AR CONTROL SLATE (Direct Finger Touch Panel)
   // =========================================================================
-  const SLATE_W = 0.48;
-  const SLATE_H = 0.33;
+  const SLATE_W = 0.46;
+  const SLATE_H = 0.32;
   const slateCanvas = document.createElement('canvas');
   slateCanvas.width = 920;
-  slateCanvas.height = 632;
+  slateCanvas.height = 640;
   const sCtx = slateCanvas.getContext('2d');
   const slateTex = new THREE.CanvasTexture(slateCanvas);
   slateTex.colorSpace = THREE.SRGBColorSpace;
@@ -236,14 +176,14 @@ export function createXRSpatialController({
   xrRoot.add(slateMesh);
 
   const SLATE_BUTTONS = [
-    // Row 1: Spatial Placement, Size & Virtual Props
-    { id: 'toggle_place', row: 0, col: 0, cols: 2, getLabel: () => (placeSurfaceMode ? '📍 Cancel Pick Surface' : '📍 Pick Surface'), isActive: () => placeSurfaceMode },
+    // Row 1: Summon Within Reach, Companion Scale & Virtual Desk Toggle
+    { id: 'summon_here', row: 0, col: 0, cols: 2, getLabel: () => '✨ Bring Kei Here' },
     { id: 'cycle_size', row: 0, col: 2, cols: 1, getLabel: () => `📏 ${SIZE_PRESETS[sizePresetIndex].label}`, isActive: () => sizePresetIndex > 0 },
     { id: 'toggle_desk', row: 0, col: 3, cols: 1, getLabel: () => (deskPlatforms.isVirtualFurnitureVisible() ? '🪑 Desk: ON' : '🪑 Desk: OFF'), isActive: () => deskPlatforms.isVirtualFurnitureVisible() },
 
-    // Row 2: Locomotion, Sit, Chibi, Summon in Front
-    { id: 'summon_here', row: 1, col: 0, cols: 1, getLabel: () => '✨ Summon Here' },
-    { id: 'walk_rand', row: 1, col: 1, cols: 1, getLabel: () => '🚶 Walk' },
+    // Row 2: Locomotion, Auto-Roam, Sit/Stand, Cafe Chibi
+    { id: 'walk_rand', row: 1, col: 0, cols: 1, getLabel: () => '🚶 Walk' },
+    { id: 'roam_toggle', row: 1, col: 1, cols: 1, getLabel: () => (animController.isAutoRoam() ? '🧭 Roam: ON' : '🧭 Auto-Roam'), isActive: () => animController.isAutoRoam() },
     { id: 'sit_toggle', row: 1, col: 2, cols: 1, getLabel: () => '🪑 Sit / Stand', isActive: () => animController.isSitting() },
     { id: 'chibi_toggle', row: 1, col: 3, cols: 1, getLabel: () => (avatarManager.isChibiMode() ? '🎀 Chibi: ON' : '🎀 Chibi'), isActive: () => avatarManager.isChibiMode() },
 
@@ -261,8 +201,8 @@ export function createXRSpatialController({
   ];
 
   function getButtonRect(btn) {
-    const padX = 28;
-    const topY = 148;
+    const padX = 26;
+    const topY = 152;
     const gapX = 14;
     const gapY = 14;
     const cellW = (slateCanvas.width - padX * 2 - gapX * 3) / 4;
@@ -285,24 +225,29 @@ export function createXRSpatialController({
     sCtx.fill();
     sCtx.stroke();
 
-    // Header
+    // Draggable Top Handle Pill + Header
+    sCtx.fillStyle = 'rgba(86, 204, 242, 0.35)';
+    sCtx.beginPath();
+    sCtx.roundRect(slateCanvas.width / 2 - 70, 14, 140, 8, 4);
+    sCtx.fill();
+
     sCtx.fillStyle = '#56ccf2';
-    sCtx.font = 'bold 20px "Segoe UI", system-ui, sans-serif';
+    sCtx.font = 'bold 19px "Segoe UI", system-ui, sans-serif';
     sCtx.textAlign = 'left';
-    sCtx.fillText('PICO SPACE PRO // LOOK OR POKE BUTTON + KNEAD TO CLICK', 30, 44);
+    sCtx.fillText('FINGER TOUCH PANEL (PINCH TOP BAR TO MOVE PANEL)', 28, 48);
 
     // Status Banner
-    sCtx.fillStyle = placeSurfaceMode ? 'rgba(86, 204, 242, 0.25)' : 'rgba(30, 41, 59, 0.88)';
-    sCtx.strokeStyle = placeSurfaceMode ? '#56ccf2' : 'rgba(148, 163, 184, 0.38)';
+    sCtx.fillStyle = 'rgba(30, 41, 59, 0.88)';
+    sCtx.strokeStyle = 'rgba(148, 163, 184, 0.38)';
     sCtx.lineWidth = 2;
     sCtx.beginPath();
-    sCtx.roundRect(28, 62, slateCanvas.width - 56, 64, 16);
+    sCtx.roundRect(26, 66, slateCanvas.width - 52, 64, 16);
     sCtx.fill();
     sCtx.stroke();
 
-    sCtx.fillStyle = placeSurfaceMode ? '#bae6fd' : '#e2e8f0';
+    sCtx.fillStyle = '#e2e8f0';
     sCtx.font = '600 22px "Segoe UI", system-ui, sans-serif';
-    sCtx.fillText(statusBanner, 46, 102);
+    sCtx.fillText(statusBanner, 44, 106);
 
     // Buttons Grid
     for (const btn of SLATE_BUTTONS) {
@@ -312,16 +257,16 @@ export function createXRSpatialController({
       const flashing = flashBtnId === btn.id && nowMs < flashBtnUntilMs;
 
       if (flashing) {
-        sCtx.fillStyle = 'rgba(56, 189, 248, 0.82)';
+        sCtx.fillStyle = 'rgba(56, 189, 248, 0.85)';
         sCtx.strokeStyle = '#ffffff';
       } else if (btn.danger) {
         sCtx.fillStyle = hovered ? 'rgba(239, 68, 68, 0.58)' : 'rgba(185, 28, 28, 0.36)';
         sCtx.strokeStyle = hovered ? '#fecaca' : 'rgba(248, 113, 113, 0.62)';
       } else if (active) {
-        sCtx.fillStyle = hovered ? 'rgba(86, 204, 242, 0.50)' : 'rgba(86, 204, 242, 0.32)';
+        sCtx.fillStyle = hovered ? 'rgba(86, 204, 242, 0.52)' : 'rgba(86, 204, 242, 0.32)';
         sCtx.strokeStyle = '#56ccf2';
       } else {
-        sCtx.fillStyle = hovered ? 'rgba(56, 189, 248, 0.34)' : 'rgba(30, 41, 59, 0.85)';
+        sCtx.fillStyle = hovered ? 'rgba(56, 189, 248, 0.36)' : 'rgba(30, 41, 59, 0.86)';
         sCtx.strokeStyle = hovered ? '#7dd3fc' : 'rgba(148, 163, 184, 0.36)';
       }
 
@@ -346,17 +291,16 @@ export function createXRSpatialController({
     if (!uv) return null;
     const px = uv.x * slateCanvas.width;
     const py = (1 - uv.y) * slateCanvas.height;
-    // Generous 6px padding around cells so borderline clicks still hit cleanly
     for (const btn of SLATE_BUTTONS) {
       const r = getButtonRect(btn);
-      if (px >= r.x - 6 && px <= r.x + r.w + 6 && py >= r.y - 6 && py <= r.y + r.h + 6) {
+      if (px >= r.x - 4 && px <= r.x + r.w + 4 && py >= r.y - 4 && py <= r.y + r.h + 4) {
         return btn;
       }
     }
     return null;
   }
 
-  function positionSlateNearAvatar() {
+  function positionSlateWithinFingerReach() {
     const xrCam = renderer.xr.getCamera();
     const camPos = new THREE.Vector3();
     xrCam.getWorldPosition(camPos);
@@ -366,19 +310,18 @@ export function createXRSpatialController({
     if (toCam.lengthSq() < 0.001) toCam.set(0, 0, 1);
     toCam.normalize();
 
-    // Place floating 3D Slate within comfortable arm-poke AND gaze reach to Kei's left
     const rightOfViewer = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), toCam).normalize();
-    const mult = Math.max(1.0, avatarManager.getSizeMultiplier() * 0.68);
+    // Place floating panel slightly closer toward the user (~38-45cm away) so touching with a finger is effortless!
     slateMesh.position.set(
-      aPos.x - rightOfViewer.x * (0.35 * mult) + toCam.x * 0.10,
-      aPos.y + 0.24 * mult,
-      aPos.z - rightOfViewer.z * (0.35 * mult) + toCam.z * 0.10
+      aPos.x - rightOfViewer.x * 0.31 + toCam.x * 0.14,
+      Math.max(aPos.y + 0.22, Math.min(camPos.y - 0.10, aPos.y + 0.36)),
+      aPos.z - rightOfViewer.z * 0.31 + toCam.z * 0.14
     );
     slateMesh.lookAt(camPos.x, slateMesh.position.y + 0.03, camPos.z);
     slateMesh.updateMatrixWorld(true);
   }
 
-  function placeKeiOnRealPoint(targetPt, greet = false) {
+  function placeKeiOnRealPoint(targetPt, greet = false, moveSlate = true) {
     const mult = avatarManager.getSizeMultiplier();
     const arPlat = deskPlatforms.placeARSurfaceAt(
       targetPt.x,
@@ -395,14 +338,14 @@ export function createXRSpatialController({
     xrCam.getWorldPosition(camPos);
     avatarManager.anchor.rotation.y = Math.atan2(camPos.x - targetPt.x, camPos.z - targetPt.z);
 
-    positionSlateNearAvatar();
+    if (moveSlate) positionSlateWithinFingerReach();
     if (onPlatformChanged) onPlatformChanged(arPlat);
     if (greet) {
       animController.playShowcasePose('wave');
     }
   }
 
-  function summonInFrontOfViewer() {
+  function summonWithinFingerReach() {
     const xrCam = renderer.xr.getCamera();
     const camPos = new THREE.Vector3();
     const camQuat = new THREE.Quaternion();
@@ -414,19 +357,20 @@ export function createXRSpatialController({
     if (forward.lengthSq() < 0.001) forward.set(0, 0, -1);
     forward.normalize();
 
-    const dist = 0.56 * Math.max(1.0, avatarManager.getSizeMultiplier() * 0.72);
-    const spawnY = Math.max(0.0, camPos.y - 0.36);
+    // Spawn at cozy 0.48m arm's reach so both Kei and the 3D Finger Panel are immediately touchable!
+    const dist = 0.48;
+    const spawnY = Math.max(0.0, camPos.y - 0.34);
     const pt = new THREE.Vector3(
       camPos.x + forward.x * dist,
       spawnY,
       camPos.z + forward.z * dist
     );
-    placeKeiOnRealPoint(pt, true);
+    placeKeiOnRealPoint(pt, true, true);
   }
 
   function executeSlateAction(btnId) {
     const now = performance.now();
-    if (now - lastClickProcessedMs < 210) return;
+    if (now - lastClickProcessedMs < 280) return;
     lastClickProcessedMs = now;
 
     flashBtnId = btnId;
@@ -434,17 +378,14 @@ export function createXRSpatialController({
     playUIChime(700);
 
     switch (btnId) {
-      case 'toggle_place':
-        placeSurfaceMode = !placeSurfaceMode;
-        if (!placeSurfaceMode) reticle.visible = false;
-        statusBanner = placeSurfaceMode
-          ? '📍 Look at any real table/floor & knead thumb+index to place!'
-          : '✋ Drag Kei anywhere, or look at a button & knead to click!';
+      case 'summon_here':
+        summonWithinFingerReach();
+        statusBanner = '✨ Brought Kei right within fingertip reach!';
         break;
       case 'cycle_size':
         sizePresetIndex = (sizePresetIndex + 1) % SIZE_PRESETS.length;
         avatarManager.setSizeMultiplier(SIZE_PRESETS[sizePresetIndex].mult);
-        placeKeiOnRealPoint(avatarManager.anchor.position.clone(), false);
+        placeKeiOnRealPoint(avatarManager.anchor.position.clone(), false, false);
         statusBanner = `📏 Kei scaled to ${SIZE_PRESETS[sizePresetIndex].label} size!`;
         break;
       case 'toggle_desk': {
@@ -453,16 +394,16 @@ export function createXRSpatialController({
         statusBanner = next ? '🪑 Virtual studio props visible' : '🪑 Pure AR real-room mode';
         break;
       }
-      case 'summon_here':
-        placeSurfaceMode = false;
-        reticle.visible = false;
-        summonInFrontOfViewer();
-        statusBanner = '✨ Summoned Kei right in front of you!';
-        break;
       case 'walk_rand':
         animController.startRoamToRandomPoint();
         statusBanner = '🚶 Walking across your real surface!';
         break;
+      case 'roam_toggle': {
+        const nextRoam = !animController.isAutoRoam();
+        animController.setAutoRoam(nextRoam);
+        statusBanner = nextRoam ? '🧭 Autonomous roaming ON!' : '🧭 Autonomous roaming OFF';
+        break;
+      }
       case 'sit_toggle':
         animController.toggleSit();
         statusBanner = animController.isSitting() ? '🪑 Sitting comfortably!' : '🧍 Standing up!';
@@ -499,97 +440,14 @@ export function createXRSpatialController({
     slateDirty = true;
   }
 
-  // =========================================================================
-  // 5. RAYCAST HELPERS & UNIFIED KNEAD-CLICK DISPATCHER
-  // =========================================================================
-  const raycaster = new THREE.Raycaster();
-  const tempMat4 = new THREE.Matrix4();
-  const rayOrigin = new THREE.Vector3();
-  const rayDir = new THREE.Vector3();
-  const camForward = new THREE.Vector3();
-
-  function setRayFromMatrix(mat4) {
-    tempMat4.identity().extractRotation(mat4);
-    rayOrigin.setFromMatrixPosition(mat4);
-    rayDir.set(0, 0, -1).applyMatrix4(tempMat4).normalize();
-    raycaster.set(rayOrigin, rayDir);
-  }
-
-  function setRayFromController(ctrl) {
-    ctrl.updateMatrixWorld(true);
-    setRayFromMatrix(ctrl.matrixWorld);
-  }
-
-  function setRayFromViewerCamera() {
-    const xrCam = renderer.xr.getCamera();
-    xrCam.updateMatrixWorld(true);
-    setRayFromMatrix(xrCam.matrixWorld);
-    camForward.copy(rayDir);
-  }
-
-  function setRayFromInputSource(inputSource, xrFrame, refSpace) {
-    if (!inputSource?.targetRaySpace || !xrFrame || !refSpace) return false;
-    const pose = xrFrame.getPose(inputSource.targetRaySpace, refSpace);
-    if (!pose) return false;
-    const mat = new THREE.Matrix4().fromArray(pose.transform.matrix);
-    setRayFromMatrix(mat);
-    return true;
-  }
-
-  function solveSurfaceHitFromCurrentRay(xrFrame = null, refSpace = null, hitTestSource = null) {
-    if (xrFrame && refSpace && hitTestSource) {
-      try {
-        const results = xrFrame.getHitTestResults(hitTestSource);
-        if (results.length > 0) {
-          const pose = results[0].getPose(refSpace);
-          if (pose) {
-            return new THREE.Vector3(
-              pose.transform.position.x,
-              pose.transform.position.y,
-              pose.transform.position.z
-            );
-          }
-        }
-      } catch {
-        // Fallback smoothly
-      }
-    }
-
-    if (detectedPlanesGroup.children.length > 0) {
-      const planeHits = raycaster.intersectObjects(detectedPlanesGroup.children, false);
-      if (planeHits.length > 0) {
-        return planeHits[0].point.clone();
-      }
-    }
-
-    const walkHit = deskPlatforms.raycastWalkSurface(raycaster);
-    if (walkHit) {
-      return walkHit.point.clone();
-    }
-
-    if (rayDir.y < -0.06) {
-      const currentY = avatarManager.anchor.position.y;
-      const targetY = rayDir.y < -0.68 && rayOrigin.y > 1.0 ? 0.0 : currentY;
-      const t = (targetY - rayOrigin.y) / rayDir.y;
-      if (t > 0.20 && t < 3.8) {
-        return new THREE.Vector3(
-          rayOrigin.x + rayDir.x * t,
-          targetY,
-          rayOrigin.z + rayDir.z * t
-        );
-      }
-    }
-    return null;
-  }
-
   function finishAvatar3DDrop(dropPos) {
     let finalY = dropPos.y;
     if (detectedPlanesGroup.children.length > 0) {
       const downRay = new THREE.Raycaster(
-        new THREE.Vector3(dropPos.x, dropPos.y + 0.12, dropPos.z),
+        new THREE.Vector3(dropPos.x, dropPos.y + 0.10, dropPos.z),
         new THREE.Vector3(0, -1, 0),
         0,
-        0.20
+        0.18
       );
       const hits = downRay.intersectObjects(detectedPlanesGroup.children, false);
       if (hits.length > 0) {
@@ -599,13 +457,12 @@ export function createXRSpatialController({
 
     if (deskPlatforms.isVirtualFurnitureVisible()) {
       const vHit = deskPlatforms.findPlatformBelow(dropPos.x, dropPos.y, dropPos.z);
-      if (vHit && Math.abs(vHit.point.y - dropPos.y) < 0.18) {
+      if (vHit && Math.abs(vHit.point.y - dropPos.y) < 0.16) {
         avatarManager.anchor.position.copy(vHit.point);
         animController.endDragOnPlatform(vHit.platform);
-        positionSlateNearAvatar();
         if (onPlatformChanged) onPlatformChanged(vHit.platform);
         playUIChime(540);
-        statusBanner = `📍 Landed on ${vHit.platform.name}!`;
+        statusBanner = `📍 Placed on ${vHit.platform.name}!`;
         slateDirty = true;
         return;
       }
@@ -615,166 +472,22 @@ export function createXRSpatialController({
     const arPlat = deskPlatforms.placeARSurfaceAt(dropPos.x, finalY, dropPos.z, 0.35 * mult, 0.27 * mult);
     avatarManager.anchor.position.set(dropPos.x, finalY, dropPos.z);
     animController.endDragOnPlatform(arPlat);
-    positionSlateNearAvatar();
     if (onPlatformChanged) onPlatformChanged(arPlat);
-    placeSurfaceMode = false;
-    reticle.visible = false;
     playUIChime(560);
-    statusBanner = `📍 Placed Kei at height ${finalY.toFixed(2)}m!`;
+    statusBanner = `📍 Placed Kei on your surface! Tap cyan ring to walk.`;
     slateDirty = true;
   }
 
-  /**
-   * Unified Remote Knead Action:
-   * Called by EITHER WebXR `selectstart`/`select` OR `XRHand` Skeletal Thumb-Index Knead!
-   * First checks `hasExplicitRay` (e.g. eye-gaze `transient-pointer` or aimed hand ray),
-   * and if that ray was pointing down at the floor from a relaxed hand in your lap,
-   * automatically falls back to what you are currently looking at (`hoveredBtnId` / `reticle` / `hoveredWalkHit`)!
-   */
-  function dispatchRemoteKneadClick(hasExplicitRay, xrFrame = null, refSpace = null) {
-    const now = performance.now();
-    if (now - lastClickProcessedMs < 210) return false;
-
-    slateMesh.updateMatrixWorld(true);
-
-    // 1. Direct Ray Hit on 3D Control Slate (Eye-Gaze `GAZE_PINCH` or Aimed Hand Ray)
-    if (hasExplicitRay) {
-      const slateHits = raycaster.intersectObject(slateMesh, false);
-      if (slateHits.length > 0) {
-        const btn = findSlateButtonAtUV(slateHits[0].uv);
-        if (btn) {
-          executeSlateAction(btn.id);
-          return true;
-        }
-      }
-    }
-
-    // 2. Hovered 3D Slate Button (Relaxed hand in lap while looking at a Slate button!)
-    if (hoveredBtnId) {
-      executeSlateAction(hoveredBtnId);
-      return true;
-    }
-
-    // 3. Pick Surface Mode Confirmation!
-    if (placeSurfaceMode) {
-      let targetPt = null;
-      if (hasExplicitRay) {
-        // Only trust explicit hand ray if it points roughly into viewer's field of view
-        setRayFromViewerCamera();
-        const viewerDir = camForward.clone();
-        if (xrFrame && refSpace) {
-          // Re-check reticle or viewer ray
-        }
-        if (reticleValid) targetPt = reticleTargetPos.clone();
-        else if (viewerDir.y < -0.05) targetPt = solveSurfaceHitFromCurrentRay(xrFrame, refSpace, viewerHitTestSource);
-      } else if (reticleValid) {
-        targetPt = reticleTargetPos.clone();
-      }
-
-      if (targetPt) {
-        lastClickProcessedMs = now;
-        placeSurfaceMode = false;
-        reticle.visible = false;
-        placeKeiOnRealPoint(targetPt, true);
-        playUIChime(760);
-        statusBanner = '✅ Surface locked! Look inside cyan ring & knead to walk.';
-        slateDirty = true;
-        return true;
-      }
-    }
-
-    // 4. Knead-to-Walk on Kei's Active Walkable Ring!
-    if (hasExplicitRay) {
-      const surfHit = deskPlatforms.raycastWalkSurface(raycaster);
-      if (surfHit) {
-        lastClickProcessedMs = now;
-        animController.walkToPoint(surfHit.point, surfHit.platform);
-        playUIChime(600);
-        statusBanner = '🚶 Walking to your selected spot!';
-        slateDirty = true;
-        return true;
-      }
-    }
-    if (hoveredWalkHit) {
-      lastClickProcessedMs = now;
-      animController.walkToPoint(hoveredWalkHit.point, hoveredWalkHit.platform);
-      playUIChime(600);
-      statusBanner = '🚶 Walking to where you looked & kneaded!';
-      slateDirty = true;
-      return true;
-    }
-
-    return false;
-  }
-
-  function onSessionSelectStart(xrEvent) {
-    if (!activeSession) return;
-    const refSpace = renderer.xr.getReferenceSpace();
-    const inputSource = xrEvent.inputSource;
-    const hasRay = setRayFromInputSource(inputSource, xrEvent.frame, refSpace);
-
-    // Check if knead-ray started directly on Kei (for remote Pet/Poke or remote Collar-Drag!)
-    if (hasRay) {
-      const slateHits = raycaster.intersectObject(slateMesh, false);
-      if (slateHits.length === 0) {
-        const avatarHits = raycaster.intersectObjects(avatarManager.hitboxes, false);
-        if (avatarHits.length > 0) {
-          const hit = avatarHits[0];
-          activeKneadSelections.set(inputSource, {
-            downTime: performance.now(),
-            downAvatarZone: hit.object.userData.zone || 'body',
-            grabDistance: Math.max(0.28, Math.min(2.5, hit.distance)),
-            grabOffset: new THREE.Vector3().subVectors(avatarManager.anchor.position, hit.point),
-            isRayDragging: false,
-          });
-          return;
-        }
-      }
-    }
-
-    dispatchRemoteKneadClick(hasRay, xrEvent.frame, refSpace);
-  }
-
-  function onSessionSelect(xrEvent) {
-    // Fallback in case PICO Browser emits `select` without a matched `selectstart` hit
-    if (!activeSession) return;
-    if (activeKneadSelections.has(xrEvent.inputSource)) return;
-    const refSpace = renderer.xr.getReferenceSpace();
-    const hasRay = setRayFromInputSource(xrEvent.inputSource, xrEvent.frame, refSpace);
-    dispatchRemoteKneadClick(hasRay, xrEvent.frame, refSpace);
-  }
-
-  function onSessionSelectEnd(xrEvent) {
-    const sel = activeKneadSelections.get(xrEvent.inputSource);
-    if (!sel) return;
-    activeKneadSelections.delete(xrEvent.inputSource);
-
-    const elapsed = performance.now() - sel.downTime;
-    if (sel.isRayDragging) {
-      finishAvatar3DDrop(avatarManager.anchor.position.clone());
-    } else if (sel.downAvatarZone && elapsed < 320) {
-      lastClickProcessedMs = performance.now();
-      if (sel.downAvatarZone === 'head') {
-        animController.triggerPet();
-        statusBanner = '💖 Headpat!';
-      } else {
-        animController.triggerPoke();
-        statusBanner = '💢 Poked Kei! (>︿<)';
-      }
-      slateDirty = true;
-    }
-  }
-
   // =========================================================================
-  // 6. SESSION LIFECYCLE (`sessionstart` / `sessionend`)
+  // 3. SESSION LIFECYCLE (`sessionstart` / `sessionend`)
   // =========================================================================
   async function attachSession(session) {
     activeSession = session;
     xrRoot.visible = true;
     firstFramePlaced = false;
-    placeSurfaceMode = false;
-    reticle.visible = false;
-    statusBanner = '✋ Drag Kei onto your real desk, or look at a button & knead!';
+    directGrabHandIdx = -1;
+    slateGrabHandIdx = -1;
+    statusBanner = '👆 Poke buttons with your finger · Pinch Kei to move her!';
     slateDirty = true;
     redrawSlate();
 
@@ -782,58 +495,14 @@ export function createXRSpatialController({
     if (vrm?.lookAt) {
       vrm.lookAt.target = xrEyeTarget;
     }
-
-    try {
-      const viewerSpace = await session.requestReferenceSpace('viewer');
-      if (session.requestHitTestSource) {
-        viewerHitTestSource = await session.requestHitTestSource({ space: viewerSpace });
-      }
-    } catch {
-      viewerHitTestSource = null;
-    }
-
-    const syncInputHitTestSources = async () => {
-      if (!activeSession || !activeSession.requestHitTestSource) return;
-      for (let i = 0; i < activeSession.inputSources.length; i++) {
-        const src = activeSession.inputSources[i];
-        if (!src?.targetRaySpace || controllerHitTestSources.has(i)) continue;
-        try {
-          const hts = await activeSession.requestHitTestSource({ space: src.targetRaySpace });
-          controllerHitTestSources.set(i, hts);
-        } catch {
-          // Ignore
-        }
-      }
-    };
-
-    session.addEventListener('selectstart', onSessionSelectStart);
-    session.addEventListener('select', onSessionSelect);
-    session.addEventListener('selectend', onSessionSelectEnd);
-    session.addEventListener('inputsourceschange', syncInputHitTestSources);
-    syncInputHitTestSources();
   }
 
   function detachSession(desktopCamera) {
-    if (activeSession) {
-      activeSession.removeEventListener('selectstart', onSessionSelectStart);
-      activeSession.removeEventListener('select', onSessionSelect);
-      activeSession.removeEventListener('selectend', onSessionSelectEnd);
-    }
-    activeKneadSelections.clear();
     activeSession = null;
     xrRoot.visible = false;
-    reticle.visible = false;
-    aimCursorDot.visible = false;
+    fingerSlateCursor.visible = false;
     directGrabHandIdx = -1;
-
-    if (viewerHitTestSource) {
-      try { viewerHitTestSource.cancel(); } catch { /* ignore */ }
-      viewerHitTestSource = null;
-    }
-    for (const hts of controllerHitTestSources.values()) {
-      try { hts.cancel(); } catch { /* ignore */ }
-    }
-    controllerHitTestSources.clear();
+    slateGrabHandIdx = -1;
 
     for (const mesh of planeMeshes.values()) {
       detectedPlanesGroup.remove(mesh);
@@ -855,7 +524,7 @@ export function createXRSpatialController({
   }
 
   // =========================================================================
-  // 7. SYNC PICO `frame.detectedPlanes` INTO RAYCASTABLE HORIZONTAL MESHES
+  // 4. SYNC PICO `frame.detectedPlanes` FOR CLEAN TABLETOP DROP SNAPPING
   // =========================================================================
   function updateDetectedPlanes(xrFrame, refSpace) {
     const detected = xrFrame?.detectedPlanes;
@@ -905,7 +574,7 @@ export function createXRSpatialController({
   }
 
   // =========================================================================
-  // 8. PER-FRAME XR UPDATE (AIM CURSOR + BARE-HAND TACTILE & KNEAD + SLATE)
+  // 5. PER-FRAME UPDATE (100% PURE FINGER & PINCH-GRAB INTERACTIONS!)
   // =========================================================================
   const dummyObj = new THREE.Object3D();
   const vThumb = new THREE.Vector3();
@@ -929,100 +598,24 @@ export function createXRSpatialController({
 
     if (!firstFramePlaced && xrEyeTarget.position.lengthSq() > 0.0001) {
       firstFramePlaced = true;
-      summonInFrontOfViewer();
+      summonWithinFingerReach();
     }
 
     deskPlatforms.updateARVisuals(dt, elapsedSec);
     updateDetectedPlanes(xrFrame, refSpace);
 
+    // Keep 3D Slate angled toward your eyes so flat finger presses feel aligned
     slateMesh.lookAt(xrEyeTarget.position.x, slateMesh.position.y + 0.03, xrEyeTarget.position.z);
     slateMesh.updateMatrixWorld(true);
 
-    // -----------------------------------------------------------------------
-    // A. COMPUTE LIVE HOVER TARGETS FIRST (Hand Ray -> Viewer Gaze Fallback!)
-    //    So both visible cursor AND skeletal thumb-index knead know what's aimed!
-    // -----------------------------------------------------------------------
-    setRayFromViewerCamera();
-    const viewerDir = camForward.clone();
-
-    let nextHoverBtn = null;
-    let nextCursorPos = null;
-    let nextWalkHit = null;
-    let bestReticlePt = null;
-
-    // 1) Check raised Hand Aim Rays pointing into viewer's forward cone
-    for (const cState of controllers) {
-      setRayFromController(cState.ctrl);
-      const inViewCone = cState.ctrl.visible && rayOrigin.lengthSq() > 0.0001 && rayDir.dot(viewerDir) > 0.62;
-      cState.rayLine.visible = inViewCone;
-      if (!inViewCone) continue;
-
-      const slateHits = raycaster.intersectObject(slateMesh, false);
-      if (slateHits.length > 0) {
-        const hit = slateHits[0];
-        cState.rayLine.scale.z = hit.distance;
-        const btn = findSlateButtonAtUV(hit.uv);
-        if (btn && !nextHoverBtn) {
-          nextHoverBtn = btn.id;
-          nextCursorPos = hit.point.clone();
-        }
-        continue;
-      }
-
-      const avHits = raycaster.intersectObjects(avatarManager.hitboxes, false);
-      if (avHits.length > 0) {
-        cState.rayLine.scale.z = avHits[0].distance;
-        continue;
-      }
-
-      const hts = controllerHitTestSources.get(cState.idx) || null;
-      const surfPt = solveSurfaceHitFromCurrentRay(xrFrame, refSpace, hts);
-      if (surfPt) {
-        cState.rayLine.scale.z = rayOrigin.distanceTo(surfPt);
-        if (!bestReticlePt) bestReticlePt = surfPt;
-      } else {
-        cState.rayLine.scale.z = 1.0;
-      }
-
-      if (!placeSurfaceMode && !nextWalkHit) {
-        const wHit = deskPlatforms.raycastWalkSurface(raycaster);
-        if (wHit) {
-          nextWalkHit = wHit;
-          if (!nextCursorPos) nextCursorPos = wHit.point.clone();
-        }
-      }
-    }
-
-    // 2) Viewer Center Gaze Ray (Always works when hands are resting in your lap!)
-    setRayFromViewerCamera();
-    if (!nextHoverBtn) {
-      const gazeSlateHits = raycaster.intersectObject(slateMesh, false);
-      if (gazeSlateHits.length > 0) {
-        const gHit = gazeSlateHits[0];
-        nextCursorPos = gHit.point.clone();
-        const btn = findSlateButtonAtUV(gHit.uv);
-        if (btn) nextHoverBtn = btn.id;
-      }
-    }
-    if (placeSurfaceMode && !bestReticlePt) {
-      bestReticlePt = solveSurfaceHitFromCurrentRay(xrFrame, refSpace, viewerHitTestSource);
-    }
-    if (!placeSurfaceMode && !nextHoverBtn && !nextWalkHit) {
-      const gazeWalk = deskPlatforms.raycastWalkSurface(raycaster);
-      if (gazeWalk) {
-        nextWalkHit = gazeWalk;
-        if (!nextCursorPos) nextCursorPos = gazeWalk.point.clone();
-      }
-    }
-
-    // -----------------------------------------------------------------------
-    // B. 25-JOINT BARE-HAND TACTILE + SKELETAL THUMB-INDEX KNEAD CLICK!
-    // -----------------------------------------------------------------------
     const headPos = avatarManager.getHeadWorldPosition();
     const sizeMult = avatarManager.getSizeMultiplier();
     const chestPos = avatarManager.anchor.position.clone().add(new THREE.Vector3(0, 0.20 * sizeMult, 0));
+    const curPlat = animController.getCurrentPlatform();
 
-    let fingerHoverBtn = null;
+    let nextHoverBtn = null;
+    let cursorWorldPos = null;
+    let cursorDistanceScale = 1.0;
     let instanceIdx = 0;
 
     for (let h = 0; h < 2; h++) {
@@ -1037,7 +630,7 @@ export function createXRSpatialController({
         const joint = hand?.joints?.[jName];
         if (joint && joint.visible !== false && (joint.position.x !== 0 || joint.position.y !== 0 || joint.position.z !== 0)) {
           dummyObj.position.copy(joint.position);
-          const r = jName.endsWith('-tip') ? 0.0088 : 0.0062;
+          const r = jName.endsWith('-tip') ? 0.009 : 0.0062;
           dummyObj.scale.setScalar(r);
           dummyObj.updateMatrix();
           jointMesh.setMatrixAt(instanceIdx, dummyObj.matrix);
@@ -1056,115 +649,127 @@ export function createXRSpatialController({
       if (!hasIndex) {
         tact.hasPrevTip = false;
         tact.isPinching = false;
-        tact.wasTouchingSlate = false;
+        tact.slateButtonArmed = false;
+        tact.slatePressed = false;
+        tact.deskTapArmed = false;
         if (directGrabHandIdx === h) {
           directGrabHandIdx = -1;
           finishAvatar3DDrop(avatarManager.anchor.position.clone());
         }
+        if (slateGrabHandIdx === h) {
+          slateGrabHandIdx = -1;
+        }
         continue;
       }
 
-      // 1) Generous Direct Index-Fingertip Hover & Poke on the 3D Slate (`±6.5cm` depth!)
-      vSlateLocal.copy(vIndex);
-      slateMesh.worldToLocal(vSlateLocal);
-      const insideSlateXY =
-        Math.abs(vSlateLocal.x) <= SLATE_W * 0.52 && Math.abs(vSlateLocal.y) <= SLATE_H * 0.52;
-      const nearSlate = insideSlateXY && Math.abs(vSlateLocal.z) < 0.18;
-      const touchingSlate = insideSlateXY && Math.abs(vSlateLocal.z) < 0.065;
-
-      if (nearSlate) {
-        const uv = {
-          x: Math.max(0, Math.min(1, vSlateLocal.x / SLATE_W + 0.5)),
-          y: Math.max(0, Math.min(1, vSlateLocal.y / SLATE_H + 0.5)),
-        };
-        const btn = findSlateButtonAtUV(uv);
-        if (btn) {
-          fingerHoverBtn = btn.id;
-          // Project fingertip onto Slate surface for visual feedback dot!
-          const proj = new THREE.Vector3(vSlateLocal.x, vSlateLocal.y, 0.004);
-          slateMesh.localToWorld(proj);
-          nextCursorPos = proj;
-          if (touchingSlate && !tact.wasTouchingSlate) {
-            executeSlateAction(btn.id);
-          }
-        }
-      }
-      tact.wasTouchingSlate = touchingSlate;
-
-      // 2) Skeletal Thumb + Index Knead Detection (`pinchDist < 0.023m`)
-      //    Powers BOTH up-close 3D Collar-Drag AND Remote UI / Surface Knead-Click!
+      // ---------------------------------------------------------------------
+      // 1) PINCH-GRAB CHECKS (Move 3D Slate Header Bar OR Lift Kei by Collar)
+      // ---------------------------------------------------------------------
       const pinchDist = hasThumb ? vThumb.distanceTo(vIndex) : 1.0;
       const nowPinching = pinchDist < 0.023 ? true : pinchDist > 0.034 ? false : tact.isPinching;
       if (hasThumb) tact.pinchPos.lerpVectors(vThumb, vIndex, 0.5);
 
       if (nowPinching && !tact.isPinching) {
-        tact.pinchStartMs = nowMs;
-        tact.pinchFiredClick = false;
-        tact.pinchConsumedByDirectGrab = false;
-
-        // Check if pinching directly near a 3D Slate button (`< 16cm` in front of Slate)
+        // A) Pinch near top header bar of 3D Slate -> Drag & Reposition the 3D Slate!
         vPinchSlateLocal.copy(tact.pinchPos);
         slateMesh.worldToLocal(vPinchSlateLocal);
-        if (
+        const onSlateHeader =
           Math.abs(vPinchSlateLocal.x) <= SLATE_W * 0.54 &&
-          Math.abs(vPinchSlateLocal.y) <= SLATE_H * 0.54 &&
-          Math.abs(vPinchSlateLocal.z) < 0.16
-        ) {
-          const btn = findSlateButtonAtUV({
-            x: vPinchSlateLocal.x / SLATE_W + 0.5,
-            y: vPinchSlateLocal.y / SLATE_H + 0.5,
-          });
-          if (btn) {
-            executeSlateAction(btn.id);
-            tact.pinchFiredClick = true;
-          }
-        }
+          vPinchSlateLocal.y >= SLATE_H * 0.22 &&
+          vPinchSlateLocal.y <= SLATE_H * 0.58 &&
+          Math.abs(vPinchSlateLocal.z) < 0.075;
 
-        // Otherwise check if pinching directly on Kei up close (`< 16cm` -> Direct 3D Collar-Drag!)
-        if (!tact.pinchFiredClick && directGrabHandIdx === -1) {
+        if (onSlateHeader && slateGrabHandIdx === -1 && directGrabHandIdx === -1) {
+          slateGrabHandIdx = h;
+          slateGrabOffset.subVectors(slateMesh.position, tact.pinchPos);
+          playUIChime(520);
+          statusBanner = '🖐️ Moving panel! Release pinch to lock panel position.';
+          slateDirty = true;
+        } else if (directGrabHandIdx === -1 && slateGrabHandIdx === -1) {
+          // B) Pinch near Kei -> Lift Kei by Collar (`hang.vrma` + pendulum physics!)
           const distToKei = Math.min(tact.pinchPos.distanceTo(chestPos), tact.pinchPos.distanceTo(headPos));
-          if (distToKei < 0.16 * sizeMult) {
+          if (distToKei < 0.15 * sizeMult) {
             directGrabHandIdx = h;
-            tact.pinchConsumedByDirectGrab = true;
             directGrabOffset.subVectors(avatarManager.anchor.position, tact.pinchPos);
             animController.startDrag();
-            statusBanner = '🤏 Lifting Kei! Move anywhere on your desk & release.';
+            statusBanner = '🤏 Lifting Kei! Set her onto any real table/shelf & release.';
             slateDirty = true;
           }
         }
-      } else if (nowPinching && tact.isPinching) {
-        // Held skeletal knead (> 55ms) in mid-air -> immediately fire Remote Gaze/Ray Click
-        // if WebXR `selectstart` didn't already fire! That makes remote thumb+index knead 100% reliable!
-        if (
-          !tact.pinchConsumedByDirectGrab &&
-          !tact.pinchFiredClick &&
-          directGrabHandIdx === -1 &&
-          nowMs - tact.pinchStartMs >= 55
-        ) {
-          tact.pinchFiredClick = true;
-          hoveredBtnId = fingerHoverBtn || nextHoverBtn;
-          hoveredWalkHit = nextWalkHit;
-          dispatchRemoteKneadClick(false, xrFrame, refSpace);
-        }
       } else if (!nowPinching && tact.isPinching) {
+        if (slateGrabHandIdx === h) {
+          slateGrabHandIdx = -1;
+          playUIChime(620);
+          statusBanner = '✅ Panel locked! Poke any button with your index finger.';
+          slateDirty = true;
+        }
         if (directGrabHandIdx === h) {
           directGrabHandIdx = -1;
           finishAvatar3DDrop(avatarManager.anchor.position.clone());
-        } else if (!tact.pinchConsumedByDirectGrab && !tact.pinchFiredClick) {
-          // Ultra-fast tap knead (< 55ms) released cleanly
-          hoveredBtnId = fingerHoverBtn || nextHoverBtn;
-          hoveredWalkHit = nextWalkHit;
-          dispatchRemoteKneadClick(false, xrFrame, refSpace);
         }
       }
       tact.isPinching = nowPinching;
+
+      if (slateGrabHandIdx === h) {
+        slateMesh.position.copy(tact.pinchPos).add(slateGrabOffset);
+        slateMesh.lookAt(xrEyeTarget.position.x, slateMesh.position.y + 0.03, xrEyeTarget.position.z);
+        slateMesh.updateMatrixWorld(true);
+        continue;
+      }
 
       if (directGrabHandIdx === h) {
         avatarManager.anchor.position.copy(tact.pinchPos).add(directGrabOffset);
         continue;
       }
 
-      // 3) Direct Real-Finger Head-Petting!
+      // ---------------------------------------------------------------------
+      // 2) PHYSICAL PUSH-BUTTON POKE ON THE 3D SLATE (Front-to-Back Hysteresis!)
+      // ---------------------------------------------------------------------
+      vSlateLocal.copy(vIndex);
+      slateMesh.worldToLocal(vSlateLocal);
+      const insideSlateXY =
+        Math.abs(vSlateLocal.x) <= SLATE_W * 0.51 && Math.abs(vSlateLocal.y) <= SLATE_H * 0.51;
+
+      if (insideSlateXY && vSlateLocal.z > -0.05 && vSlateLocal.z < 0.13 && !nowPinching) {
+        const uv = {
+          x: Math.max(0, Math.min(1, vSlateLocal.x / SLATE_W + 0.5)),
+          y: Math.max(0, Math.min(1, vSlateLocal.y / SLATE_H + 0.5)),
+        };
+        const btn = findSlateButtonAtUV(uv);
+
+        // Project fingertip onto panel surface so you see how close your finger is!
+        const proj = new THREE.Vector3(vSlateLocal.x, vSlateLocal.y, 0.003);
+        slateMesh.localToWorld(proj);
+        cursorWorldPos = proj;
+        cursorDistanceScale = Math.max(0.55, Math.min(1.6, 0.65 + Math.max(0, vSlateLocal.z) * 8.0));
+
+        // Arm the button ONLY when approaching from the front side (`z > 0.022m`)
+        if (vSlateLocal.z > 0.022) {
+          tact.slateButtonArmed = true;
+          tact.slatePressed = false;
+        }
+
+        if (btn) {
+          nextHoverBtn = btn.id;
+          // Trigger ONLY when armed finger crosses into the button surface (`-0.038m <= z <= 0.016m`)
+          if (tact.slateButtonArmed && !tact.slatePressed && vSlateLocal.z <= 0.016 && vSlateLocal.z >= -0.038) {
+            tact.slatePressed = true;
+            tact.slateButtonArmed = false;
+            executeSlateAction(btn.id);
+          }
+        }
+        // Skip avatar/desk touch while finger is directly interacting with the Slate
+        continue;
+      } else {
+        tact.slateButtonArmed = vSlateLocal.z > 0.022;
+        if (vSlateLocal.z > 0.028 || !insideSlateXY) {
+          tact.slatePressed = false;
+        }
+      }
+
+      // ---------------------------------------------------------------------
+      // 3) DIRECT FINGER HEAD-PETTING
+      // ---------------------------------------------------------------------
       const tipForPet = hasMiddle && vMiddle.distanceTo(headPos) < vIndex.distanceTo(headPos) ? vMiddle : vIndex;
       if (tipForPet.distanceTo(headPos) < 0.105 * sizeMult && !nowPinching) {
         if (tact.hasPrevTip) {
@@ -1172,18 +777,21 @@ export function createXRSpatialController({
           if (tact.petAccum > 0.040) {
             tact.petAccum = 0;
             animController.triggerPet();
-            statusBanner = '💖 Petting Kei!';
+            statusBanner = '💖 Petting Kei with your fingers!';
             slateDirty = true;
           }
         }
         tact.prevTipPos.copy(tipForPet);
         tact.hasPrevTip = true;
+        continue;
       } else {
         tact.hasPrevTip = false;
         tact.petAccum = Math.max(0, tact.petAccum - dt * 0.05);
       }
 
-      // 4) Direct Real-Finger Body Poke!
+      // ---------------------------------------------------------------------
+      // 4) DIRECT FINGER BODY POKE
+      // ---------------------------------------------------------------------
       const insideBody = vIndex.distanceTo(chestPos) < 0.082 * sizeMult && !nowPinching;
       if (insideBody && !tact.wasInsideBody) {
         animController.triggerPoke();
@@ -1191,57 +799,52 @@ export function createXRSpatialController({
         slateDirty = true;
       }
       tact.wasInsideBody = insideBody;
-    }
-    jointMesh.instanceMatrix.needsUpdate = true;
+      if (insideBody) continue;
 
-    // -----------------------------------------------------------------------
-    // C. REMOTE KNEAD-HOLD 3D COLLAR-DRAG (Via WebXR `selectstart` Ray)
-    // -----------------------------------------------------------------------
-    if (activeKneadSelections.size > 0 && directGrabHandIdx === -1) {
-      for (const [inputSource, sel] of activeKneadSelections.entries()) {
-        if (!setRayFromInputSource(inputSource, xrFrame, refSpace)) continue;
-        const heldMs = nowMs - sel.downTime;
-        if (!sel.isRayDragging && heldMs > 210) {
-          sel.isRayDragging = true;
-          animController.startDrag();
-          statusBanner = '🤏 Ray-dragging Kei! Move & release to place.';
-          slateDirty = true;
-        }
-        if (sel.isRayDragging) {
-          const rayPt = rayOrigin.clone().addScaledVector(rayDir, sel.grabDistance).add(sel.grabOffset);
-          rayPt.y = Math.max(-0.2, Math.min(2.4, rayPt.y));
-          avatarManager.anchor.position.lerp(rayPt, Math.min(1, dt * 18.0));
+      // ---------------------------------------------------------------------
+      // 5) DIRECT FINGER TAP ON REAL DESK SURFACE -> WALK TO YOUR FINGER!
+      // ---------------------------------------------------------------------
+      if (curPlat && !nowPinching) {
+        const b = curPlat.navBounds;
+        const heightAboveDesk = vIndex.y - curPlat.surfaceY;
+        const insideWalkZone =
+          vIndex.x >= b.minX &&
+          vIndex.x <= b.maxX &&
+          vIndex.z >= b.minZ &&
+          vIndex.z <= b.maxZ &&
+          Math.hypot(vIndex.x - avatarManager.anchor.position.x, vIndex.z - avatarManager.anchor.position.z) > 0.12 * sizeMult;
+
+        if (insideWalkZone && heightAboveDesk > 0.032) {
+          tact.deskTapArmed = true;
+        } else if (insideWalkZone && tact.deskTapArmed && heightAboveDesk <= 0.020 && heightAboveDesk >= -0.030) {
+          tact.deskTapArmed = false;
+          if (nowMs - lastClickProcessedMs > 300) {
+            lastClickProcessedMs = nowMs;
+            const walkPt = new THREE.Vector3(vIndex.x, curPlat.surfaceY, vIndex.z);
+            animController.walkToPoint(walkPt, curPlat);
+            playUIChime(600);
+            statusBanner = '🚶 Walking over to your fingertip!';
+            slateDirty = true;
+          }
+        } else if (!insideWalkZone) {
+          tact.deskTapArmed = false;
         }
       }
     }
+    jointMesh.instanceMatrix.needsUpdate = true;
 
-    // -----------------------------------------------------------------------
-    // D. UPDATE AIM CURSOR DOT, RETICLE & 3D SLATE CANVAS
-    // -----------------------------------------------------------------------
-    const effectiveHoverBtn = fingerHoverBtn || nextHoverBtn;
-    hoveredWalkHit = nextWalkHit;
-
-    if (nextCursorPos && !placeSurfaceMode) {
-      aimCursorDot.position.copy(nextCursorPos);
-      aimCursorDot.visible = true;
+    // Update Fingertip Proximity Ring on the 3D Slate
+    if (cursorWorldPos) {
+      fingerSlateCursor.position.copy(cursorWorldPos);
+      fingerSlateCursor.quaternion.copy(slateMesh.quaternion);
+      fingerSlateCursor.scale.setScalar(cursorDistanceScale);
+      fingerSlateCursor.visible = true;
     } else {
-      aimCursorDot.visible = false;
+      fingerSlateCursor.visible = false;
     }
 
-    if (placeSurfaceMode && bestReticlePt) {
-      reticleValid = true;
-      reticleTargetPos.copy(bestReticlePt);
-      reticle.position.copy(bestReticlePt);
-      reticle.visible = true;
-      const pulse = 1.0 + 0.10 * Math.sin(elapsedSec * 6.5);
-      retOuter.scale.setScalar(pulse);
-    } else {
-      reticleValid = false;
-      reticle.visible = false;
-    }
-
-    if (effectiveHoverBtn !== hoveredBtnId) {
-      hoveredBtnId = effectiveHoverBtn;
+    if (nextHoverBtn !== hoveredBtnId) {
+      hoveredBtnId = nextHoverBtn;
       slateDirty = true;
     }
     if (flashBtnId && nowMs >= flashBtnUntilMs) {
@@ -1260,6 +863,5 @@ export function createXRSpatialController({
     detachSession,
     update,
     getEyeTargetPosition: () => xrEyeTarget.position,
-    isPlaceMode: () => placeSurfaceMode,
   };
 }

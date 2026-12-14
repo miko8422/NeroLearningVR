@@ -274,40 +274,40 @@ export function buildKeiCGClips(vrm) {
       [4, 0, 4],
     ]);
 
-    // Both hands cupped at chin/lower-lip height ([±0.044, 1.31, +0.156]) with elbows kept low
-    // so Kei's pink eyes, blushing cheeks, and chewing mouth stay 100% visible above the donut!
+    // Wrists separated cleanly to x = ±0.095m (so the two dark cuffs never merge!) and fingertips
+    // cupping the left & right outer rims of the donut at x = ±0.029m with STRICT ZERO OVERLAP!
     addBoneTrack(tracks, vrm, 'leftShoulder', times, times.map(() => [6, -10, 4]));
     addBoneTrack(tracks, vrm, 'rightShoulder', times, times.map(() => [6, 10, -4]));
     addBoneTrack(tracks, vrm, 'leftUpperArm', times, [
-      [-5, -30, -55],
-      [-7, -30, -54],
-      [-5, -30, -55],
-      [-7, -30, -54],
-      [-5, -30, -55],
+      [10, -20, -50],
+      [8, -20, -49],
+      [10, -20, -50],
+      [8, -20, -49],
+      [10, -20, -50],
     ]);
     addBoneTrack(tracks, vrm, 'rightUpperArm', times, [
-      [-5, 30, 55],
-      [-7, 30, 54],
-      [-5, 30, 55],
-      [-7, 30, 54],
-      [-5, 30, 55],
+      [10, 20, 50],
+      [8, 20, 49],
+      [10, 20, 50],
+      [8, 20, 49],
+      [10, 20, 50],
     ]);
     addBoneTrack(tracks, vrm, 'leftLowerArm', times, [
-      [120, -30, 154],
-      [122, -30, 156],
-      [120, -30, 154],
-      [122, -30, 156],
-      [120, -30, 154],
+      [85, -15, 153],
+      [87, -15, 155],
+      [85, -15, 153],
+      [87, -15, 155],
+      [85, -15, 153],
     ]);
     addBoneTrack(tracks, vrm, 'rightLowerArm', times, [
-      [120, 30, -154],
-      [122, 30, -156],
-      [120, 30, -154],
-      [122, 30, -156],
-      [120, 30, -154],
+      [85, 15, -153],
+      [87, 15, -155],
+      [85, 15, -153],
+      [87, 15, -155],
+      [85, 15, -153],
     ]);
-    addBoneTrack(tracks, vrm, 'leftHand', times, times.map(() => [20, 18, -14]));
-    addBoneTrack(tracks, vrm, 'rightHand', times, times.map(() => [20, -18, 14]));
+    addBoneTrack(tracks, vrm, 'leftHand', times, times.map(() => [-50, 10, 10]));
+    addBoneTrack(tracks, vrm, 'rightHand', times, times.map(() => [-50, -10, -10]));
 
     addBoneTrack(tracks, vrm, 'leftUpperLeg', times, times.map(() => [0, 0, -2]));
     addBoneTrack(tracks, vrm, 'rightUpperLeg', times, times.map(() => [0, 0, 2]));

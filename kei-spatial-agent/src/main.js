@@ -6,17 +6,19 @@ import { createVRMAvatarManager } from './avatar/vrmAvatar.js';
 import { createExpressionController } from './avatar/expressionController.js';
 import { createAnimationController, AVATAR_STATE } from './avatar/animationController.js';
 import { createTouchController } from './interaction/touchController.js';
+import { createSpeechEngine } from './speech/speechEngine.js';
+import { createCoSpeechDirector, CO_SPEECH_GESTURE_BANK } from './speech/coSpeechDirector.js';
 
 /**
  * ============================================================================
- * TENDŌ KEI — VRM 1.0 ANIMATED AVATAR & SURFACE INTERACTION STUDIO
+ * TENDŌ KEI — VRM 1.0 AVATAR, VISEME SPEECH & 36-CLIP CO-SPEECH GESTURE STUDIO
  * ============================================================================
- * Core Architecture:
- *   1. Auto-loads `kei_v1.0.vrm` (41 Japanese facial shape keys, 54 humanoid + 30 finger bones,
- *      11 SpringBone hair/ribbon chains, MToon shader; falls back to `avatar.vrm` on public clones).
- *   2. `THREE.AnimationMixer` cross-fading 13 motion-captured `.vrma` animations + 4 Kei CG spline poses.
- *   3. Dynamic foot-bone & hip-seat ground locking so Kei never sinks into any surface.
- *   4. Surface click-to-walk, head-rubbing pet streaks, poke protest, and collar-lift dragging across 5 platforms.
+ * Exposes `window.keiSpeech` for direct plug-in of custom TTS backends:
+ *   - `window.keiSpeech.speakAudioUrl(url, { text, emotion })`
+ *   - `window.keiSpeech.speakAudioBuffer(arrayBuffer, { text, emotion })`
+ *   - `window.keiSpeech.pushPCMChunk(pcm16OrFloat32, sampleRate, { text, emotion })`
+ *   - `window.keiSpeech.connectMediaStream(webrtcStream)`
+ *   - `window.keiSpeech.speakText(text, { emotion })`
  */
 
 const canvas = document.getElementById('xr-canvas');
@@ -53,7 +55,7 @@ controls.maxPolarAngle = Math.PI * 0.56;
 controls.update();
 
 // ============================================================================
-// SUBSYSTEMS
+// CORE SUBSYSTEMS
 // ============================================================================
 const deskPlatforms = createDeskPlatforms();
 scene.add(deskPlatforms.group);
@@ -77,6 +79,25 @@ const walkBtn = document.getElementById('walk-btn');
 const sitBtn = document.getElementById('sit-btn');
 const poseBtns = Array.from(document.querySelectorAll('.pose-btn'));
 const faceBtns = Array.from(document.querySelectorAll('.face-btn'));
+
+// Speech & Co-Speech Workbench DOM Elements
+const bankCountPill = document.getElementById('bank-count-pill');
+const gestureLabel = document.getElementById('gesture-label');
+const speechForm = document.getElementById('speech-form');
+const speechInput = document.getElementById('speech-input');
+const speechStopBtn = document.getElementById('speech-stop-btn');
+const ttsAudioInput = document.getElementById('tts-audio-input');
+const micPuppetBtn = document.getElementById('mic-puppet-btn');
+const gestureSelect = document.getElementById('gesture-select');
+const scriptBtns = Array.from(document.querySelectorAll('.script-btn[data-script]'));
+const visemeBars = {
+  aa: document.getElementById('v-aa'),
+  ih: document.getElementById('v-ih'),
+  ou: document.getElementById('v-ou'),
+  ee: document.getElementById('v-ee'),
+  oh: document.getElementById('v-oh'),
+  rms: document.getElementById('v-rms'),
+};
 
 function syncFaceButtons() {
   const activeFace = expressionController.getPreset();
@@ -131,6 +152,130 @@ const animController = createAnimationController({
   onStateChange: updateStudioStatus,
 });
 
+// ============================================================================
+// SPEECH ENGINE + 36-CLIP CO-SPEECH GESTURE DIRECTOR
+// ============================================================================
+const coSpeechDirector = createCoSpeechDirector({
+  onTriggerGesture: (payload) => {
+    animController.playCoSpeechOverlay(payload);
+    syncFaceButtons();
+  },
+  onGestureLabelChange: (label) => {
+    gestureLabel.textContent = label || 'Idle · Ready';
+  },
+});
+
+const speechEngine = createSpeechEngine({
+  onSpeechStart: (meta) => {
+    stateLabel.textContent = 'SPEAKING · CO-SPEECH ACTIVE';
+    stateDot.className = 'dot love';
+    coSpeechDirector.notifySpeechStart(meta);
+  },
+  onSpeechEnd: () => {
+    coSpeechDirector.notifySpeechEnd();
+    animController.clearCoSpeechOverlay(0.42);
+    micPuppetBtn.classList.toggle('active', speechEngine.isMicActive());
+    updateStudioStatus(animController.getState(), animController.getActivePose());
+  },
+});
+
+// Populate 36-Clip Co-Speech Inspector Dropdown grouped by linguistic category
+bankCountPill.textContent = `${CO_SPEECH_GESTURE_BANK.length} Gestures`;
+const CATEGORY_TITLES = {
+  head_prosody: 'Head & Gaze Prosody (Mocap + Micro)',
+  beat: 'Subtle Prosodic Beats (Coat-Safe Micro)',
+  discourse: 'Continuous Discourse & Stance (Mocap)',
+  deictic_iconic: 'Deictic & Self-Reference (Mocap + Micro)',
+  epistemic: 'Thinking & Epistemic Uncertainty (Mocap + Micro)',
+  affective: 'Affective & Social Emblems (Mocap)',
+};
+for (const [catKey, catTitle] of Object.entries(CATEGORY_TITLES)) {
+  const optGroup = document.createElement('optgroup');
+  optGroup.label = catTitle;
+  for (const g of CO_SPEECH_GESTURE_BANK.filter((x) => x.category === catKey)) {
+    const opt = document.createElement('option');
+    opt.value = g.id;
+    opt.textContent = `${g.label} (${g.id}) [${g.source}]`;
+    optGroup.appendChild(opt);
+  }
+  gestureSelect.appendChild(optGroup);
+}
+
+gestureSelect.addEventListener('change', () => {
+  const id = gestureSelect.value;
+  if (!id) return;
+  coSpeechDirector.fireGesture(id, 'manual_preview', 0.6);
+  gestureSelect.value = '';
+});
+
+const DEMO_SCRIPTS = {
+  explain:
+    "Hello! Let me think about how our co-speech pipeline works. First, look at this upper-body gesture layer, because prosody modulates every beat while my feet stay grounded. Maybe we won't even need an end-to-end neural network yet?",
+  japanese:
+    'こんにちは、ミレニアムのケイです！もちろん音声モデルの接続は任せてください。えっと…たぶん大丈夫だと思いますけど、あまりジロジロ見られると少し恥ずかしいですね。',
+  tsundere:
+    'No, that parameter setting is completely wrong! Honestly... phew, fine, I am Kei after all, so leave it to me and watch closely!',
+};
+
+for (const btn of scriptBtns) {
+  btn.addEventListener('click', () => {
+    const text = DEMO_SCRIPTS[btn.dataset.script];
+    if (text) {
+      speechInput.value = text;
+      speechEngine.speakTextDemo(text);
+    }
+  });
+}
+
+speechForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const val = speechInput.value.trim();
+  if (!val) return;
+  speechEngine.speakTextDemo(val);
+});
+
+speechStopBtn.addEventListener('click', () => {
+  speechEngine.stopAll();
+  coSpeechDirector.notifySpeechEnd();
+  animController.clearCoSpeechOverlay(0.3);
+  micPuppetBtn.classList.remove('active');
+  updateStudioStatus(animController.getState(), animController.getActivePose());
+});
+
+ttsAudioInput.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const arrayBuf = await file.arrayBuffer();
+  await speechEngine.speakAudioBuffer(arrayBuf, { text: speechInput.value.trim() });
+  ttsAudioInput.value = '';
+});
+
+micPuppetBtn.addEventListener('click', async () => {
+  if (speechEngine.isMicActive()) {
+    speechEngine.stopMicInput();
+    micPuppetBtn.classList.remove('active');
+  } else {
+    try {
+      await speechEngine.startMicInput();
+      micPuppetBtn.classList.add('active');
+    } catch (err) {
+      console.warn('Microphone access declined or unavailable:', err);
+    }
+  }
+});
+
+// Expose clean global `window.keiSpeech` API for plugging in external TTS / GPT-Live streams!
+window.keiSpeech = {
+  speakAudioUrl: (url, opts) => speechEngine.speakAudioUrl(url, opts),
+  speakAudioBuffer: (buf, opts) => speechEngine.speakAudioBuffer(buf, opts),
+  pushPCMChunk: (pcm, sr, opts) => speechEngine.pushPCMChunk(pcm, sr, opts),
+  connectMediaStream: (stream, opts) => speechEngine.connectMediaStream(stream, opts),
+  speakText: (text, opts) => speechEngine.speakTextDemo(text, opts),
+  triggerGesture: (id, alpha = 0.68) => coSpeechDirector.fireGesture(id, 'api', alpha),
+  stop: () => speechStopBtn.click(),
+  getGestureBank: () => CO_SPEECH_GESTURE_BANK,
+};
+
 const touchController = createTouchController({
   canvas,
   camera,
@@ -144,15 +289,15 @@ const touchController = createTouchController({
 });
 
 // ============================================================================
-// BOOT KEI VRM 1.0 + 13 MOTION-CAPTURED .VRMA CLIPS + 4 CG SPLINE POSES
+// BOOT KEI VRM 1.0 + 43 MOTION-CAPTURED .VRMA CLIPS + 36 CO-SPEECH OVERLAYS
 // ============================================================================
 async function bootAvatar(primaryUrl = '/models/kei_v1.0.vrm') {
   try {
-    stateLabel.textContent = 'LOADING KEI VRM 1.0 & VRMA...';
+    stateLabel.textContent = 'LOADING KEI VRM & 36 GESTURES...';
     const { vrm, loadedUrl } = await avatarManager.loadVRMWithFallback(primaryUrl, '/models/avatar.vrm');
 
     const isKei = loadedUrl.includes('kei') || primaryUrl.startsWith('blob:');
-    modelBadge.textContent = isKei ? 'kei_v1.0.vrm · 41 Shape Keys' : 'Fallback VRM 1.0';
+    modelBadge.textContent = isKei ? 'kei_v1.0.vrm · 36 Co-Speech Clips' : 'Fallback VRM 1.0';
 
     if (!animController.getCurrentPlatform()) {
       animController.setPlatform(deskPlatforms.spawnPlatform, true);
@@ -233,11 +378,12 @@ for (const btn of faceBtns) {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (document.activeElement === speechInput) return;
   if (e.code === 'KeyC') toggleColliders();
   if (e.code === 'KeyR') resetCamera();
 });
 
-// Hot-swap any custom .vrm via file picker OR drag-and-drop!
+// Hot-swap .vrm OR drop .wav/.mp3 TTS audio files directly onto the window!
 vrmFileInput.addEventListener('change', (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
@@ -252,13 +398,17 @@ window.addEventListener('dragover', (e) => {
 window.addEventListener('dragleave', (e) => {
   if (e.relatedTarget === null) dropOverlay.classList.add('hidden');
 });
-window.addEventListener('drop', (e) => {
+window.addEventListener('drop', async (e) => {
   e.preventDefault();
   dropOverlay.classList.add('hidden');
   const file = e.dataTransfer?.files?.[0];
-  if (file && (file.name.endsWith('.vrm') || file.name.endsWith('.glb'))) {
-    const blobUrl = URL.createObjectURL(file);
-    bootAvatar(blobUrl);
+  if (!file) return;
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith('.vrm') || lower.endsWith('.glb')) {
+    bootAvatar(URL.createObjectURL(file));
+  } else if (file.type.startsWith('audio/') || /\.(wav|mp3|ogg|m4a|flac)$/.test(lower)) {
+    const buf = await file.arrayBuffer();
+    await speechEngine.speakAudioBuffer(buf, { text: speechInput.value.trim() });
   }
 });
 
@@ -315,7 +465,7 @@ async function initWebXR() {
 initWebXR();
 
 // ============================================================================
-// MAIN 60–90 FPS RENDER LOOP (STRICT 3-STAGE VRM 1.0 ORDER!)
+// MAIN 60–90 FPS RENDER LOOP (4-STAGE VRM + SPEECH + CO-SPEECH PIPELINE!)
 // ============================================================================
 let lastMs = performance.now();
 let isInXR = false;
@@ -331,14 +481,26 @@ renderer.setAnimationLoop((nowMs) => {
   lastMs = nowMs;
   const elapsedSec = nowMs / 1000;
 
-  // STAGE 1: Advance THREE.AnimationMixer (13 .vrma clips + 4 CG spline clips), walking & collar-drag pendulum
+  // STAGE 0: Update Acoustic/Phoneme Visemes (`あ/い/う/え/お`) + Live Prosody & Co-Speech Director
+  const { visemes, prosody } = speechEngine.update(dt);
+  coSpeechDirector.update(dt, prosody);
+
+  // Update real-time UI Viseme & Prosody telemetry bars
+  visemeBars.aa.style.height = `${Math.max(2, Math.round(visemes['あ'] * 100))}%`;
+  visemeBars.ih.style.height = `${Math.max(2, Math.round(visemes['い'] * 100))}%`;
+  visemeBars.ou.style.height = `${Math.max(2, Math.round(visemes['う'] * 100))}%`;
+  visemeBars.ee.style.height = `${Math.max(2, Math.round(visemes['え'] * 100))}%`;
+  visemeBars.oh.style.height = `${Math.max(2, Math.round(visemes['お'] * 100))}%`;
+  visemeBars.rms.style.height = `${Math.max(2, Math.round(prosody.rms * 100))}%`;
+
+  // STAGE 1: Advance THREE.AnimationMixer (Base Layer + 36-Clip Upper-Body Co-Speech Layer)
   const animState = animController.update(elapsedSec, dt, camera.position);
 
-  // STAGE 2: Step VRM 1.0 (`vrm.update(dt)` -> normalized-to-raw bones + 11 SpringBone hair chains + zero-sink foot lock + props)
+  // STAGE 2: Step VRM 1.0 (`vrm.update(dt)` -> normalized-to-raw bones + 22 SpringBone chains + zero-sink foot lock + props)
   avatarManager.update(elapsedSec, dt, animState);
 
-  // STAGE 3: Apply Kei's 41 Japanese facial morph targets & eye-bone gaze AFTER `vrm.update(dt)`!
-  expressionController.update(elapsedSec, dt, avatarManager.getVRM(), camera.position);
+  // STAGE 3: Apply Kei's 41 Japanese facial shape keys + real-time Speech Visemes AFTER `vrm.update(dt)`!
+  expressionController.update(elapsedSec, dt, avatarManager.getVRM(), camera.position, visemes);
 
   // Update surface drop & click-to-walk destination rings
   touchController.update(elapsedSec, animState);

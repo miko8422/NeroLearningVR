@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { createVRMAnimationClip } from '@pixiv/three-vrm-animation';
 import { buildKeiCGClips, ensureRelaxedFingersOnClip } from './cgClips.js';
+import { buildMicroCoSpeechClips, makeUpperBodyOverlayClip } from '../speech/coSpeechGestureClips.js';
+import { CO_SPEECH_GESTURE_BANK } from '../speech/coSpeechDirector.js';
 
 /**
  * Fluent Motion-Captured `.vrma` + Kei CG `THREE.AnimationMixer` Controller (`animationController.js`)
@@ -25,6 +27,7 @@ export const AVATAR_STATE = {
 };
 
 const VRMA_MANIFEST = {
+  // Core Locomotion, Sitting, Dangling & Emotes
   idle_loop: '/animations/idle_loop.vrma',
   idle_look: '/animations/idle_look.vrma',
   walk: '/animations/walk.vrma',
@@ -38,6 +41,37 @@ const VRMA_MANIFEST = {
   angry: '/animations/angry.vrma',
   surprised: '/animations/surprised.vrma',
   relax: '/animations/relax.vrma',
+  // Expanded Open-Source Motion-Captured Co-Speech Gesture Bank (28 conversational .vrma clips!)
+  thinking: '/animations/thinking.vrma',
+  clapping: '/animations/clapping.vrma',
+  goodbye: '/animations/goodbye.vrma',
+  lookaround: '/animations/lookaround.vrma',
+  sad: '/animations/sad.vrma',
+  sleepy: '/animations/sleepy.vrma',
+  jump: '/animations/jump.vrma',
+  talk_casual: '/animations/talk_casual.vrma',
+  talk_explain: '/animations/talk_explain.vrma',
+  nod_ack: '/animations/nod_ack.vrma',
+  nod_yes: '/animations/nod_yes.vrma',
+  nod_emphatic: '/animations/nod_emphatic.vrma',
+  nod_attentive: '/animations/nod_attentive.vrma',
+  nod_cool: '/animations/nod_cool.vrma',
+  shake_no: '/animations/shake_no.vrma',
+  shake_thoughtful: '/animations/shake_thoughtful.vrma',
+  shake_tsundere: '/animations/shake_tsundere.vrma',
+  look_away: '/animations/look_away.vrma',
+  sigh_relieved: '/animations/sigh_relieved.vrma',
+  gesture_dismiss: '/animations/gesture_dismiss.vrma',
+  gesture_happy: '/animations/gesture_happy.vrma',
+  gesture_emphasis: '/animations/gesture_emphasis.vrma',
+  gesture_confident: '/animations/gesture_confident.vrma',
+  weight_shift: '/animations/weight_shift.vrma',
+  gesture_shrug: '/animations/gesture_shrug.vrma',
+  gesture_point: '/animations/gesture_point.vrma',
+  gesture_invite: '/animations/gesture_invite.vrma',
+  gesture_greet: '/animations/gesture_greet.vrma',
+  sit_talk: '/animations/sit_talk.vrma',
+  sit_disapprove: '/animations/sit_disapprove.vrma',
 };
 
 /**
@@ -75,8 +109,13 @@ function sanitizeRootDrift(clip, vrm, lockHorizontal = false) {
 export function createAnimationController({ avatarManager, expressionController, onStateChange }) {
   let mixer = null;
   let actions = {};
+  let overlayActions = {};
   let activeAction = null;
   let activeClipName = null;
+  let activeOverlayAction = null;
+  let activeOverlayId = null;
+  let overlayFadeTimer = 0;
+  let overlayFadingOut = false;
 
   const rawVrmaCache = {};
   let vrmaLoaded = false;
@@ -140,15 +179,22 @@ export function createAnimationController({ avatarManager, expressionController,
     }
     mixer = new THREE.AnimationMixer(vrm.scene);
     actions = {};
+    overlayActions = {};
     activeAction = null;
     activeClipName = null;
+    activeOverlayAction = null;
+    activeOverlayId = null;
+    overlayFadeTimer = 0;
+    overlayFadingOut = false;
 
-    // 1. Build clips from the 13 real `.vrma` motion-captured files
+    // 1. Build clips from the 43 real `.vrma` motion-captured files
+    const fullClips = {};
     for (const [key, vrma] of Object.entries(rawVrmaCache)) {
       const clip = createVRMAnimationClip(vrma, vrm);
       clip.name = key;
       sanitizeRootDrift(clip, vrm, key === 'walk');
       ensureRelaxedFingersOnClip(clip, vrm, key === 'hang' ? 1.05 : 0.85);
+      fullClips[key] = clip;
       actions[key] = mixer.clipAction(clip);
     }
 
@@ -156,6 +202,20 @@ export function createAnimationController({ avatarManager, expressionController,
     const cgClips = buildKeiCGClips(vrm);
     for (const [key, clip] of Object.entries(cgClips)) {
       actions[key] = mixer.clipAction(clip);
+    }
+
+    // 3. Build the 36 Upper-Body Masked Co-Speech Gesture Overlay Actions!
+    //    (28 mocap .vrma upper-body overlays + 8 coat-safe subtle micro-gesture spline clips)
+    for (const entry of CO_SPEECH_GESTURE_BANK) {
+      if (entry.source === 'vrma' && fullClips[entry.id]) {
+        const upperClip = makeUpperBodyOverlayClip(fullClips[entry.id], vrm, `cospeech_${entry.id}`);
+        ensureRelaxedFingersOnClip(upperClip, vrm, 0.78);
+        overlayActions[entry.id] = mixer.clipAction(upperClip);
+      }
+    }
+    const microClips = buildMicroCoSpeechClips(vrm);
+    for (const [key, clip] of Object.entries(microClips)) {
+      overlayActions[key] = mixer.clipAction(clip);
     }
 
     isSitting = false;
@@ -403,6 +463,59 @@ export function createAnimationController({ avatarManager, expressionController,
     return poseId;
   }
 
+  /**
+   * Layers one of the 36 Upper-Body Co-Speech Gestures smoothly on top of Kei's current
+   * standing (`idle_loop`) or seated (`idle_sit`) base posture using prosody-modulated blend weights!
+   */
+  function playCoSpeechOverlay({ gestureId, alpha = 0.65, speed = 1.0, face = null }) {
+    if (!mixer || !overlayActions[gestureId]) return false;
+    if (state === AVATAR_STATE.DRAGGED || state === AVATAR_STATE.WALK) return false;
+
+    // If holding a static CG prop pose (e.g. Eat Donut), return base layer to standing idle so hands can gesture!
+    if (state === AVATAR_STATE.POSE) {
+      enterIdle();
+    }
+
+    const nextOverlay = overlayActions[gestureId];
+    // PropertyMixer relative weight so upper body blends at exact `alpha` ratio over weight-1.0 base layer!
+    const clampedAlpha = Math.max(0.32, Math.min(0.86, alpha));
+    const relWeight = clampedAlpha / (1.0 - clampedAlpha);
+
+    if (activeOverlayAction && activeOverlayAction !== nextOverlay) {
+      activeOverlayAction.fadeOut(0.30);
+    }
+
+    nextOverlay.enabled = true;
+    nextOverlay.reset();
+    nextOverlay.setLoop(THREE.LoopOnce, 1);
+    nextOverlay.clampWhenFinished = true;
+    nextOverlay.setEffectiveTimeScale(speed);
+    nextOverlay.setEffectiveWeight(relWeight);
+    nextOverlay.fadeIn(0.28);
+    nextOverlay.play();
+
+    const clipDur = nextOverlay.getClip().duration / Math.max(0.2, speed);
+    // Cap long continuous clips (`sit_talk`, `weight_shift`, `idle_look`) to a natural 3.2s conversational phrase
+    const phraseDur = Math.min(3.4, clipDur);
+    overlayFadeTimer = Math.max(0.25, phraseDur - 0.34);
+    overlayFadingOut = false;
+    activeOverlayAction = nextOverlay;
+    activeOverlayId = gestureId;
+
+    if (face) {
+      expressionController.setPreset(face);
+    }
+    return true;
+  }
+
+  function clearCoSpeechOverlay(fadeDur = 0.40) {
+    if (activeOverlayAction && !overlayFadingOut) {
+      activeOverlayAction.fadeOut(fadeDur);
+      overlayFadingOut = true;
+    }
+    activeOverlayId = null;
+  }
+
   function update(time, dt, cameraPos) {
     const vrm = avatarManager.getVRM();
     if (!vrm || !mixer) {
@@ -546,8 +659,17 @@ export function createAnimationController({ avatarManager, expressionController,
     hasPrevPos = true;
 
     // -----------------------------------------------------------------------
-    // 3. ADVANCE THREE.ANIMATIONMIXER (Updates Normalized Humanoid Bones!)
+    // 3. MANAGE CO-SPEECH GESTURE OVERLAY DISSOLVE & ADVANCE ANIMATIONMIXER
     // -----------------------------------------------------------------------
+    if (activeOverlayAction && !overlayFadingOut) {
+      overlayFadeTimer -= dt;
+      if (overlayFadeTimer <= 0) {
+        activeOverlayAction.fadeOut(0.34);
+        overlayFadingOut = true;
+        activeOverlayId = null;
+      }
+    }
+
     mixer.update(dt);
 
     const isHeartPose =
@@ -579,6 +701,9 @@ export function createAnimationController({ avatarManager, expressionController,
     startDrag,
     endDragOnPlatform,
     playShowcasePose,
+    playCoSpeechOverlay,
+    clearCoSpeechOverlay,
+    getActiveCoSpeechGesture: () => activeOverlayId,
     setAutoRoam(enabled) {
       autoRoamEnabled = enabled;
       if (enabled && state === AVATAR_STATE.IDLE) {

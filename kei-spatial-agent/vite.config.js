@@ -7,7 +7,7 @@ export default defineConfig({
     strictPort: true,
     open: false,
     watch: {
-      ignored: ['**/public/models/**'],
+      ignored: ['**/public/models/**', '**/public/animations/**'],
     },
   },
   build: {

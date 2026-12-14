@@ -124,9 +124,20 @@ export function createExpressionController() {
     }
   }
 
-  function update(time, dt, vrm, cameraPos) {
+  function update(time, dt, vrm, cameraPos, speechVisemes = null) {
     if (!vrm) return;
     const preset = FACE_PRESETS[activePresetKey] || FACE_PRESETS.cool_default;
+
+    const speechVowelSum = speechVisemes
+      ? (speechVisemes['あ'] || 0) +
+        (speechVisemes['い'] || 0) +
+        (speechVisemes['う'] || 0) +
+        (speechVisemes['え'] || 0) +
+        (speechVisemes['お'] || 0)
+      : 0;
+    // Duck stylized closed-mouth shape keys while speaking so vowels never double-stretch her jaw!
+    const mouthDuck = Math.max(0, 1.0 - speechVowelSum * 1.45);
+    const STYLIZED_MOUTHS = new Set(['えー', 'へ', '∧', '▲', 'ワ', 'ぺろっ']);
 
     // 1. Natural random blinking
     blinkTimer -= dt;
@@ -144,13 +155,23 @@ export function createExpressionController() {
 
     // 2. Apply Kei's 41 native Japanese shape keys directly with silky damping!
     if (hasKeiNativeMorphs && morphMeshes.length > 0) {
-      const damp = 1.0 - Math.exp(-12.0 * dt);
+      const damp = 1.0 - Math.exp(-14.0 * dt);
+      const vowelDamp = 1.0 - Math.exp(-24.0 * dt);
 
       for (const name of allMorphNames) {
         let target = preset.morphs[name] || 0;
+        const isVowel =
+          name === 'あ' || name === 'い' || name === 'う' || name === 'え' || name === 'お';
 
-        // Cute rhythmic donut chewing animation (CG 4)
-        if (preset.munching) {
+        if (STYLIZED_MOUTHS.has(name) && speechVowelSum > 0.02) {
+          target *= mouthDuck;
+        }
+
+        // Real-time Speech Viseme override (`あ / い / う / え / お`)
+        if (isVowel && speechVisemes && speechVowelSum > 0.01) {
+          target = Math.max(target, speechVisemes[name] || 0);
+        } else if (preset.munching) {
+          // Cute rhythmic donut chewing animation (CG 4)
           const chew = 0.5 + 0.5 * Math.sin(time * 8.5);
           if (name === 'あ') target = chew * 0.42;
           if (name === 'う') target = (1.0 - chew) * 0.36;
@@ -162,7 +183,8 @@ export function createExpressionController() {
           target = Math.max(target, blinkVal * Math.max(0.2, 1.0 - jito * 0.55));
         }
 
-        const next = currentWeights[name] + (target - currentWeights[name]) * damp;
+        const kDamp = isVowel ? vowelDamp : damp;
+        const next = currentWeights[name] + (target - currentWeights[name]) * kDamp;
         currentWeights[name] = next < 0.001 ? 0 : next;
 
         for (const mesh of morphMeshes) {
@@ -179,6 +201,13 @@ export function createExpressionController() {
         em.setValue(pName, preset.vrmFallback?.[pName] || 0);
       }
       em.setValue('blink', blinkVal);
+      if (speechVisemes) {
+        em.setValue('aa', speechVisemes['あ'] || 0);
+        em.setValue('ih', speechVisemes['い'] || 0);
+        em.setValue('ou', speechVisemes['う'] || 0);
+        em.setValue('ee', speechVisemes['え'] || 0);
+        em.setValue('oh', speechVisemes['お'] || 0);
+      }
     }
 
     // Eye gaze tracking is handled natively by `vrm.lookAt.target = camera` in VRM 1.0 space,

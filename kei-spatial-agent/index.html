@@ -3,15 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Tendō Kei — VRM 1.0 Animated Avatar Studio</title>
+    <title>Tendō Kei — VRM 1.0 Avatar &amp; Co-Speech Studio</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <canvas id="xr-canvas"></canvas>
 
-    <!-- Drag-and-drop overlay when dragging custom .vrm files onto the window -->
+    <!-- Drag-and-drop overlay when dragging custom .vrm or .wav/.mp3 TTS files onto window -->
     <div id="drop-overlay" class="drop-overlay hidden">
-      <div class="drop-box">Drop <strong>.vrm</strong> avatar file to hot-swap character!</div>
+      <div class="drop-box">
+        Drop <strong>.vrm</strong> to hot-swap avatar, or <strong>.wav / .mp3</strong> to test TTS Lip-Sync &amp; Prosody!
+      </div>
     </div>
 
     <div id="hud">
@@ -19,7 +21,7 @@
       <header class="hud-top">
         <div class="title-card">
           <div class="eyebrow">NEROLEARNINGVR // SUBPROJECT 02</div>
-          <h1>Tendō Kei <span class="sub" id="model-badge">VRM 1.0 · Motion Studio</span></h1>
+          <h1>Tendō Kei <span class="sub" id="model-badge">VRM 1.0 · Co-Speech Studio</span></h1>
         </div>
 
         <div class="top-controls">
@@ -49,20 +51,77 @@
         </div>
       </header>
 
-      <!-- Compact Left Interaction Card (Never blocks center view!) -->
-      <aside class="guide-card">
-        <div class="guide-title">SURFACE &amp; TOUCH INTERACTIONS</div>
-        <ul>
-          <li><strong>Walk:</strong> Click any spot on the desk / current shelf</li>
-          <li><strong>Pet Head:</strong> Rub cursor across head (<em>3x</em> unlocks 💖!)</li>
-          <li><strong>Poke:</strong> Quick click on her body</li>
-          <li><strong>Collar Drag:</strong> Drag onto <em>Books</em>, <em>Riser</em>, or <em>High Shelf</em> (shake for 🌀!)</li>
-          <li><strong>Camera:</strong> Drag space · Scroll zoom · <kbd>R</kbd> Reset · <kbd>C</kbd> Debug</li>
-        </ul>
-        <div class="platform-readout">
-          Surface: <strong id="platform-label">Millennium Desk Mat</strong>
-        </div>
-      </aside>
+      <!-- Middle Row: Left Touch Guide + Open Center Viewport + Right Speech & Co-Speech Workbench -->
+      <div class="hud-middle">
+        <aside class="guide-card">
+          <div class="guide-title">SURFACE &amp; TOUCH INTERACTIONS</div>
+          <ul>
+            <li><strong>Walk:</strong> Click any spot on the desk / current shelf</li>
+            <li><strong>Pet Head:</strong> Rub cursor across head (<em>3x</em> unlocks 💖!)</li>
+            <li><strong>Poke:</strong> Quick click on her body</li>
+            <li><strong>Collar Drag:</strong> Drag onto <em>Books</em>, <em>Riser</em>, or <em>High Shelf</em> (shake for 🌀!)</li>
+            <li><strong>Camera:</strong> Drag space · Scroll zoom · <kbd>R</kbd> Reset · <kbd>C</kbd> Debug</li>
+          </ul>
+          <div class="platform-readout">
+            Surface: <strong id="platform-label">Millennium Desk Mat</strong>
+          </div>
+        </aside>
+
+        <!-- Right Co-Speech & Viseme Workbench (Ready for Custom TTS Plug-In!) -->
+        <aside class="speech-card">
+          <div class="speech-header">
+            <span class="guide-title">SPEECH &amp; CO-SPEECH ENGINE (36 CLIPS)</span>
+            <span class="bank-pill" id="bank-count-pill">36 Gestures</span>
+          </div>
+
+          <!-- Live 5-Vowel Viseme + Prosody RMS Telemetry -->
+          <div class="viseme-bars">
+            <div class="v-col"><div class="v-track"><div class="v-fill" id="v-aa"></div></div><span>あ</span></div>
+            <div class="v-col"><div class="v-track"><div class="v-fill" id="v-ih"></div></div><span>い</span></div>
+            <div class="v-col"><div class="v-track"><div class="v-fill" id="v-ou"></div></div><span>う</span></div>
+            <div class="v-col"><div class="v-fill-wrap v-track"><div class="v-fill" id="v-ee"></div></div><span>え</span></div>
+            <div class="v-col"><div class="v-track"><div class="v-fill" id="v-oh"></div></div><span>お</span></div>
+            <div class="v-col rms-col"><div class="v-track"><div class="v-fill rms" id="v-rms"></div></div><span>RMS</span></div>
+          </div>
+
+          <div class="gesture-readout">
+            Co-Speech: <strong id="gesture-label">Idle · Ready</strong>
+          </div>
+
+          <!-- Multi-Clause Semantic + Prosody Demo Scripts -->
+          <div class="script-chips">
+            <button class="script-btn" data-script="explain">🧪 Explain AI</button>
+            <button class="script-btn" data-script="japanese">🇯🇵 日本語</button>
+            <button class="script-btn" data-script="tsundere">💢 Tsundere</button>
+            <button class="script-btn stop-btn" id="speech-stop-btn" title="Stop Current Speech">⏹</button>
+          </div>
+
+          <!-- Text / Inline [gesture:...] Test Input -->
+          <form id="speech-form" class="speech-form" autocomplete="off">
+            <input
+              id="speech-input"
+              type="text"
+              placeholder="Type EN/JA/ZH or [gesture:thinking]..."
+            />
+            <button type="submit" class="speak-btn">Speak</button>
+          </form>
+
+          <!-- Real Audio TTS File Loader + Mic Voice-Puppet + 36-Clip Inspector -->
+          <div class="tts-tools">
+            <label class="mini-btn file-label" title="Test real WebAudio Formant Lip-Sync + Prosody with any .wav/.mp3 from your TTS model!">
+              🔊 Test .WAV/.MP3
+              <input id="tts-audio-input" type="file" accept="audio/*" hidden />
+            </label>
+            <button type="button" id="mic-puppet-btn" class="mini-btn" title="Live Microphone Prosody & Viseme Loopback">
+              🎙️ Mic Puppet
+            </button>
+          </div>
+
+          <select id="gesture-select" class="gesture-select" title="Preview any of the 36 Co-Speech Upper-Body Clips">
+            <option value="">🎭 Preview 36 Co-Speech Clips...</option>
+          </select>
+        </aside>
+      </div>
 
       <!-- Bottom Kei CG 3D Animations & Native Expression Studio Dock -->
       <footer class="hud-bottom">

@@ -409,16 +409,16 @@ export function createVRMAvatarManager(scene) {
     // --- CG 4: 3D PINK STRAWBERRY DONUT PROP ---
     donutProp.visible = !!showDonut;
     if (showDonut) {
-      const lHand = currentVRM.humanoid?.getRawBoneNode('leftHand');
-      const rHand = currentVRM.humanoid?.getRawBoneNode('rightHand');
-      if (lHand && rHand) {
-        lHand.getWorldPosition(leftHandPos);
-        rHand.getWorldPosition(rightHandPos);
+      const lIdx = currentVRM.humanoid?.getRawBoneNode('leftIndexIntermediate') || currentVRM.humanoid?.getRawBoneNode('leftHand');
+      const rIdx = currentVRM.humanoid?.getRawBoneNode('rightIndexIntermediate') || currentVRM.humanoid?.getRawBoneNode('rightHand');
+      if (lIdx && rIdx) {
+        lIdx.getWorldPosition(leftHandPos);
+        rIdx.getWorldPosition(rightHandPos);
+        // Center the dainty donut cleanly between her non-overlapping left & right fingers right at lip height!
         donutProp.position.lerpVectors(leftHandPos, rightHandPos, 0.5);
-        // Place dainty strawberry donut right between her cupped hands just below her mouth!
-        const forward = new THREE.Vector3(0, 0.008, 0.011).applyEuler(anchor.rotation);
+        const forward = new THREE.Vector3(0, -0.007, 0.004).applyEuler(anchor.rotation);
         donutProp.position.add(forward);
-        donutProp.rotation.set(0.22, anchor.rotation.y, Math.sin(time * 8.5) * 0.06);
+        donutProp.rotation.set(0.18, anchor.rotation.y, Math.sin(time * 8.5) * 0.05);
       }
     }
 

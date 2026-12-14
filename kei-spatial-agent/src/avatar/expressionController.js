@@ -110,6 +110,7 @@ export function createExpressionController() {
   let currentWeights = {};
 
   let basePresetKey = 'cool_default';
+  let isSpeakingMode = false;
   let temporaryPresetKey = null;
   let temporaryTimer = 0;
 
@@ -167,8 +168,23 @@ export function createExpressionController() {
     temporaryTimer = 0;
   }
 
+  /**
+   * While Kei is speaking (`isSpeakingMode = true`), her default face is ALWAYS `cg_sunset_smile`
+   * (`🌅 Warm Smile`), unless an explicit face trigger (`setTemporaryPreset`) temporarily overrides it!
+   * When speech ends (`isSpeakingMode = false`), she returns smoothly to `basePresetKey` (`cool_default`).
+   */
+  function setSpeakingMode(speaking) {
+    isSpeakingMode = !!speaking;
+    if (!isSpeakingMode) {
+      temporaryPresetKey = null;
+      temporaryTimer = 0;
+    }
+  }
+
   function getActiveKey() {
-    return temporaryPresetKey || basePresetKey;
+    if (temporaryPresetKey) return temporaryPresetKey;
+    if (isSpeakingMode) return 'cg_sunset_smile';
+    return basePresetKey;
   }
 
   function update(time, dt, vrm, _cameraPos, speechVisemes = null) {
@@ -267,6 +283,7 @@ export function createExpressionController() {
   return {
     bindVRM,
     setPreset,
+    setSpeakingMode,
     setTemporaryPreset,
     returnToBase,
     getPreset: getActiveKey,

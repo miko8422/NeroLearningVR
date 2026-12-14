@@ -175,12 +175,16 @@ const speechEngine = createSpeechEngine({
   onSpeechStart: (meta) => {
     stateLabel.textContent = 'SPEAKING · CO-SPEECH ACTIVE';
     stateDot.className = 'dot love';
+    // Always default to Warm Smile (`cg_sunset_smile`) while speaking!
+    expressionController.setSpeakingMode(true);
+    syncFaceButtons();
     coSpeechDirector.notifySpeechStart(meta);
   },
   onSpeechEnd: () => {
     coSpeechDirector.notifySpeechEnd();
     animController.clearCoSpeechOverlay(0.42);
-    expressionController.returnToBase();
+    expressionController.setSpeakingMode(false);
+    syncFaceButtons();
     micPuppetBtn.classList.toggle('active', speechEngine.isMicActive());
     updateStudioStatus(animController.getState(), animController.getActivePose());
   },
@@ -245,6 +249,8 @@ speechStopBtn.addEventListener('click', () => {
   speechEngine.stopAll();
   coSpeechDirector.notifySpeechEnd();
   animController.clearCoSpeechOverlay(0.3);
+  expressionController.setSpeakingMode(false);
+  syncFaceButtons();
   micPuppetBtn.classList.remove('active');
   updateStudioStatus(animController.getState(), animController.getActivePose());
 });
@@ -279,6 +285,7 @@ window.keiSpeech = {
   connectMediaStream: (stream, opts) => speechEngine.connectMediaStream(stream, opts),
   speakText: (text, opts) => speechEngine.speakTextDemo(text, opts),
   triggerGesture: (id, alpha = 0.68) => coSpeechDirector.fireGesture(id, 'api', alpha),
+  triggerFace: (faceKey, holdSec = 2.5) => expressionController.setTemporaryPreset(faceKey, holdSec),
   stop: () => speechStopBtn.click(),
   getGestureBank: () => CO_SPEECH_GESTURE_BANK,
 };
@@ -379,7 +386,12 @@ for (const btn of poseBtns) {
 
 for (const btn of faceBtns) {
   btn.addEventListener('click', () => {
-    expressionController.setPreset(btn.dataset.face);
+    if (speechEngine.isSpeaking()) {
+      // While speaking, clicking a KEI FACES button triggers it temporarily, then returns to Warm Smile!
+      expressionController.setTemporaryPreset(btn.dataset.face, 2.8);
+    } else {
+      expressionController.setPreset(btn.dataset.face, true);
+    }
     syncFaceButtons();
   });
 }

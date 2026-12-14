@@ -12,57 +12,58 @@
  */
 
 export const CO_SPEECH_GESTURE_BANK = [
-  // === Category 1: Head, Gaze & Stance Prosody (13 Channel-Isolated Mocap .vrma Clips — 0 Hand Bugs!) ===
-  { id: 'nod_ack', category: 'head_prosody', source: 'vrma-head', alpha: 0.68, speed: 1.05, face: 'talk_warm', label: 'Acknowledge Nod' },
-  { id: 'nod_yes', category: 'head_prosody', source: 'vrma-head', alpha: 0.72, speed: 1.0, face: 'talk_warm', label: 'Affirmative Nod' },
-  { id: 'nod_emphatic', category: 'head_prosody', source: 'vrma-head', alpha: 0.78, speed: 1.05, face: 'talk_confident', label: 'Emphatic Agreement Nod' },
-  { id: 'nod_attentive', category: 'head_prosody', source: 'vrma-head', alpha: 0.65, speed: 1.0, face: 'cool_default', label: 'Attentive Listening Nod' },
-  { id: 'nod_cool', category: 'head_prosody', source: 'vrma-head', alpha: 0.70, speed: 1.0, face: 'talk_confident', label: 'Cool Millennium Nod' },
-  { id: 'shake_no', category: 'head_prosody', source: 'vrma-head', alpha: 0.74, speed: 1.05, face: 'talk_serious', label: 'Head Shake No' },
-  { id: 'shake_thoughtful', category: 'head_prosody', source: 'vrma-head', alpha: 0.70, speed: 1.0, face: 'talk_thinking', label: 'Thoughtful Head Shake' },
-  { id: 'shake_tsundere', category: 'head_prosody', source: 'vrma-head', alpha: 0.72, speed: 1.0, face: 'talk_tsundere', label: 'Exasperated Head Shake' },
-  { id: 'look_away', category: 'head_prosody', source: 'vrma-head', alpha: 0.66, speed: 1.0, face: 'talk_thinking', label: 'Reflective Gaze Shift' },
-  { id: 'sigh_relieved', category: 'head_prosody', source: 'vrma-head', alpha: 0.72, speed: 1.0, face: 'talk_relieved', label: 'Relieved Exhale' },
-  { id: 'idle_look', category: 'head_prosody', source: 'vrma-head', alpha: 0.64, speed: 1.15, face: 'cool_default', label: 'Calm Observant Survey' },
-  { id: 'lookaround', category: 'head_prosody', source: 'vrma-head', alpha: 0.68, speed: 1.05, face: 'talk_curious', label: 'Spatial Room Scan' },
-  { id: 'weight_shift', category: 'head_prosody', source: 'vrma-head', alpha: 0.62, speed: 1.15, face: 'cool_default', label: 'Clause Torso Shift' },
+  // === Category 1: Head, Gaze & Stance Prosody (13 Channel-Isolated Mocap .vrma Clips) ===
+  // Default speaking face is ALWAYS Warm Smile (`cg_sunset_smile`); `face` is only set on explicit emotional triggers!
+  { id: 'nod_ack', category: 'head_prosody', source: 'vrma-head', alpha: 0.68, speed: 1.05, face: null, label: 'Acknowledge Nod' },
+  { id: 'nod_yes', category: 'head_prosody', source: 'vrma-head', alpha: 0.72, speed: 1.0, face: null, label: 'Affirmative Nod' },
+  { id: 'nod_emphatic', category: 'head_prosody', source: 'vrma-head', alpha: 0.78, speed: 1.05, face: null, label: 'Emphatic Agreement Nod' },
+  { id: 'nod_attentive', category: 'head_prosody', source: 'vrma-head', alpha: 0.65, speed: 1.0, face: null, label: 'Attentive Listening Nod' },
+  { id: 'nod_cool', category: 'head_prosody', source: 'vrma-head', alpha: 0.70, speed: 1.0, face: null, label: 'Cool Millennium Nod' },
+  { id: 'shake_no', category: 'head_prosody', source: 'vrma-head', alpha: 0.74, speed: 1.05, face: null, label: 'Head Shake No' },
+  { id: 'shake_thoughtful', category: 'head_prosody', source: 'vrma-head', alpha: 0.70, speed: 1.0, face: null, label: 'Thoughtful Head Shake' },
+  { id: 'shake_tsundere', category: 'head_prosody', source: 'vrma-head', alpha: 0.72, speed: 1.0, face: 'cg_flustered', label: 'Exasperated Head Shake' },
+  { id: 'look_away', category: 'head_prosody', source: 'vrma-head', alpha: 0.66, speed: 1.0, face: null, label: 'Reflective Gaze Shift' },
+  { id: 'sigh_relieved', category: 'head_prosody', source: 'vrma-head', alpha: 0.72, speed: 1.0, face: null, label: 'Relieved Exhale' },
+  { id: 'idle_look', category: 'head_prosody', source: 'vrma-head', alpha: 0.64, speed: 1.15, face: null, label: 'Calm Observant Survey' },
+  { id: 'lookaround', category: 'head_prosody', source: 'vrma-head', alpha: 0.68, speed: 1.05, face: null, label: 'Spatial Room Scan' },
+  { id: 'weight_shift', category: 'head_prosody', source: 'vrma-head', alpha: 0.62, speed: 1.15, face: null, label: 'Clause Torso Shift' },
 
-  // === Category 2: Coat-Projected Motion-Captured Hand Gestures (7 Projected .vrma Clips) ===
-  { id: 'gesture_point', category: 'deictic_iconic', source: 'vrma-proj', arms: 'right', fingers: 'point', alpha: 0.76, speed: 1.05, face: 'talk_serious', label: 'Deictic Index Point' },
-  { id: 'gesture_invite', category: 'deictic_iconic', source: 'vrma-proj', arms: 'both', fingers: 'open', alpha: 0.70, speed: 1.05, face: 'talk_warm', label: 'Open Inviting Gesture' },
-  { id: 'epistemic_wide_shrug', category: 'epistemic', source: 'kei-micro', alpha: 0.80, speed: 1.0, face: 'talk_curious', label: 'Wide Epistemic Shrug' },
-  { id: 'talk_explain', category: 'discourse', source: 'vrma-proj', arms: 'right', fingers: 'open', alpha: 0.66, speed: 1.0, face: 'talk_serious', label: 'Mocap Explanatory Flow' },
-  { id: 'talk_casual', category: 'discourse', source: 'vrma-proj', arms: 'right', fingers: 'open', alpha: 0.60, speed: 1.0, face: 'talk_warm', label: 'Mocap Casual Flow' },
-  { id: 'goodbye', category: 'affective', source: 'vrma-proj', arms: 'right', fingers: 'open', alpha: 0.76, speed: 1.05, face: 'cg_sunset_smile', label: 'Friendly Farewell Wave' },
-  { id: 'peace', category: 'affective', source: 'vrma-proj', arms: 'right', fingers: 'open', alpha: 0.78, speed: 1.1, face: 'cg_sunset_smile', label: 'Playful Peace Sign' },
+  // === Category 2: Coat-Projected Motion-Captured Hand Gestures (6 Projected .vrma Clips) ===
+  { id: 'gesture_point', category: 'deictic_iconic', source: 'vrma-proj', arms: 'right', fingers: 'point', alpha: 0.76, speed: 1.05, face: null, label: 'Deictic Index Point' },
+  { id: 'gesture_invite', category: 'deictic_iconic', source: 'vrma-proj', arms: 'both', fingers: 'open', alpha: 0.70, speed: 1.05, face: null, label: 'Open Inviting Gesture' },
+  { id: 'talk_explain', category: 'discourse', source: 'vrma-proj', arms: 'right', fingers: 'open', alpha: 0.66, speed: 1.0, face: null, label: 'Mocap Explanatory Flow' },
+  { id: 'talk_casual', category: 'discourse', source: 'vrma-proj', arms: 'right', fingers: 'open', alpha: 0.60, speed: 1.0, face: null, label: 'Mocap Casual Flow' },
+  { id: 'goodbye', category: 'affective', source: 'vrma-proj', arms: 'right', fingers: 'open', alpha: 0.76, speed: 1.05, face: null, label: 'Friendly Farewell Wave' },
+  { id: 'peace', category: 'affective', source: 'vrma-proj', arms: 'right', fingers: 'open', alpha: 0.78, speed: 1.1, face: 'petted_bliss', label: 'Playful Peace Sign' },
 
   // === Category 3: Subtle Prosodic Beats & Discourse Phrasing (6 Multi-Phase Kei Sub-Clips) ===
-  { id: 'beat_right_palm_up', category: 'beat', source: 'kei-micro', alpha: 0.74, speed: 1.0, face: 'talk_warm', label: 'Right Palm-Up Beat' },
-  { id: 'beat_left_palm_up', category: 'beat', source: 'kei-micro', alpha: 0.74, speed: 1.0, face: 'talk_warm', label: 'Left Palm-Up Beat' },
-  { id: 'beat_both_open', category: 'beat', source: 'kei-micro', alpha: 0.76, speed: 1.0, face: 'talk_warm', label: 'Two-Hand Open Present' },
-  { id: 'beat_alternating_flow', category: 'discourse', source: 'kei-micro', alpha: 0.76, speed: 1.0, face: 'cool_default', label: 'Alternating R/L Phrasing' },
-  { id: 'beat_double_emphasis', category: 'beat', source: 'kei-micro', alpha: 0.78, speed: 1.0, face: 'talk_serious', label: 'Double Emphasis Accent' },
-  { id: 'discourse_lean_engage', category: 'discourse', source: 'kei-micro', alpha: 0.76, speed: 1.0, face: 'talk_warm', label: 'Attentive Forward Lean' },
+  { id: 'beat_right_palm_up', category: 'beat', source: 'kei-micro', alpha: 0.74, speed: 1.0, face: null, label: 'Right Palm-Up Beat' },
+  { id: 'beat_left_palm_up', category: 'beat', source: 'kei-micro', alpha: 0.74, speed: 1.0, face: null, label: 'Left Palm-Up Beat' },
+  { id: 'beat_both_open', category: 'beat', source: 'kei-micro', alpha: 0.76, speed: 1.0, face: null, label: 'Two-Hand Open Present' },
+  { id: 'beat_alternating_flow', category: 'discourse', source: 'kei-micro', alpha: 0.76, speed: 1.0, face: null, label: 'Alternating R/L Phrasing' },
+  { id: 'beat_double_emphasis', category: 'beat', source: 'kei-micro', alpha: 0.78, speed: 1.0, face: null, label: 'Double Emphasis Accent' },
+  { id: 'discourse_lean_engage', category: 'discourse', source: 'kei-micro', alpha: 0.76, speed: 1.0, face: null, label: 'Attentive Forward Lean' },
 
   // === Category 4: Deictic, Iconic & Metaphoric Framing (6 Multi-Phase Kei Sub-Clips) ===
-  { id: 'deictic_chest_self', category: 'deictic_iconic', source: 'kei-micro', alpha: 0.80, speed: 1.0, face: 'talk_confident', label: 'Self-Reference Chest Touch' },
-  { id: 'deictic_you_offer', category: 'deictic_iconic', source: 'kei-micro', alpha: 0.78, speed: 1.0, face: 'talk_warm', label: 'Open-Palm Offer to Viewer' },
-  { id: 'deictic_side_compare', category: 'deictic_iconic', source: 'kei-micro', alpha: 0.78, speed: 1.0, face: 'talk_thinking', label: 'Side-to-Side Comparison' },
-  { id: 'iconic_count_one', category: 'deictic_iconic', source: 'kei-micro', alpha: 0.82, speed: 1.0, face: 'talk_serious', label: 'Count First Point (1)' },
-  { id: 'iconic_count_two', category: 'deictic_iconic', source: 'kei-micro', alpha: 0.82, speed: 1.0, face: 'talk_serious', label: 'Count Second Point (2)' },
-  { id: 'iconic_frame_idea', category: 'deictic_iconic', source: 'kei-micro', alpha: 0.78, speed: 1.0, face: 'talk_thinking', label: 'Two-Hand Concept Frame' },
+  { id: 'deictic_chest_self', category: 'deictic_iconic', source: 'kei-micro', alpha: 0.80, speed: 1.0, face: null, label: 'Self-Reference Chest Touch' },
+  { id: 'deictic_you_offer', category: 'deictic_iconic', source: 'kei-micro', alpha: 0.78, speed: 1.0, face: null, label: 'Open-Palm Offer to Viewer' },
+  { id: 'deictic_side_compare', category: 'deictic_iconic', source: 'kei-micro', alpha: 0.78, speed: 1.0, face: null, label: 'Side-to-Side Comparison' },
+  { id: 'iconic_count_one', category: 'deictic_iconic', source: 'kei-micro', alpha: 0.82, speed: 1.0, face: null, label: 'Count First Point (1)' },
+  { id: 'iconic_count_two', category: 'deictic_iconic', source: 'kei-micro', alpha: 0.82, speed: 1.0, face: null, label: 'Count Second Point (2)' },
+  { id: 'iconic_frame_idea', category: 'deictic_iconic', source: 'kei-micro', alpha: 0.78, speed: 1.0, face: null, label: 'Two-Hand Concept Frame' },
 
-  // === Category 5: Epistemic & Cognitive Thinking (4 Multi-Phase Kei Sub-Clips) ===
-  { id: 'epistemic_chin_ponder', category: 'epistemic', source: 'kei-micro', alpha: 0.82, speed: 1.0, face: 'talk_thinking', label: 'Finger-to-Chin Ponder' },
-  { id: 'epistemic_head_tilt_question', category: 'epistemic', source: 'kei-micro', alpha: 0.78, speed: 1.0, face: 'talk_curious', label: 'Curious Question Tilt' },
-  { id: 'epistemic_gentle_shrug', category: 'epistemic', source: 'kei-micro', alpha: 0.78, speed: 1.0, face: 'talk_curious', label: 'Subtle Palms-Up Shrug' },
-  { id: 'epistemic_wave_dismiss', category: 'epistemic', source: 'kei-micro', alpha: 0.80, speed: 1.0, face: 'talk_tsundere', label: 'Front Hand Wave-Off' },
+  // === Category 5: Epistemic & Cognitive Thinking (5 Multi-Phase Kei Sub-Clips) ===
+  { id: 'epistemic_chin_ponder', category: 'epistemic', source: 'kei-micro', alpha: 0.82, speed: 1.0, face: null, label: 'Finger-to-Chin Ponder' },
+  { id: 'epistemic_head_tilt_question', category: 'epistemic', source: 'kei-micro', alpha: 0.78, speed: 1.0, face: null, label: 'Curious Question Tilt' },
+  { id: 'epistemic_gentle_shrug', category: 'epistemic', source: 'kei-micro', alpha: 0.78, speed: 1.0, face: null, label: 'Subtle Palms-Up Shrug' },
+  { id: 'epistemic_wide_shrug', category: 'epistemic', source: 'kei-micro', alpha: 0.80, speed: 1.0, face: null, label: 'Wide Epistemic Shrug' },
+  { id: 'epistemic_wave_dismiss', category: 'epistemic', source: 'kei-micro', alpha: 0.80, speed: 1.0, face: 'cg_flustered', label: 'Front Hand Wave-Off' },
 
   // === Category 6: Affective & Persona Reactions (4 Multi-Phase Kei Sub-Clips) ===
-  { id: 'affective_polite_bow', category: 'affective', source: 'kei-micro', alpha: 0.82, speed: 1.0, face: 'talk_warm', label: 'Polite Japanese Bow' },
-  { id: 'affective_soft_clap', category: 'affective', source: 'kei-micro', alpha: 0.82, speed: 1.0, face: 'cg_sunset_smile', label: 'Soft Inward-Palm Clap' },
+  { id: 'affective_polite_bow', category: 'affective', source: 'kei-micro', alpha: 0.82, speed: 1.0, face: null, label: 'Polite Japanese Bow' },
+  { id: 'affective_soft_clap', category: 'affective', source: 'kei-micro', alpha: 0.82, speed: 1.0, face: 'petted_bliss', label: 'Soft Inward-Palm Clap' },
   { id: 'affective_shy_fidget', category: 'affective', source: 'kei-micro', alpha: 0.78, speed: 1.0, face: 'cg_ear_blush', label: 'Bashful Front Fidget' },
-  { id: 'affective_confident_nod', category: 'affective', source: 'kei-micro', alpha: 0.78, speed: 1.0, face: 'talk_confident', label: 'Confident Millennium Nod' },
+  { id: 'affective_confident_nod', category: 'affective', source: 'kei-micro', alpha: 0.78, speed: 1.0, face: null, label: 'Confident Millennium Nod' },
 ];
 
 const BANK_BY_ID = Object.fromEntries(CO_SPEECH_GESTURE_BANK.map((g) => [g.id, g]));
@@ -212,6 +213,24 @@ export function createCoSpeechDirector({ onTriggerGesture, onGestureLabelChange,
     for (let idx = 0; idx < rawClauses.length; idx++) {
       const clause = rawClauses[idx];
       const explicitMatch = clause.match(/\[gesture:([a-z0-9_]+)\]/i);
+      const explicitFaceMatch = clause.match(/\[face:([a-z0-9_]+)\]/i);
+      const FACE_TAG_ALIASES = {
+        cool: 'cool_default',
+        warm: 'cg_sunset_smile',
+        smile: 'cg_sunset_smile',
+        blush: 'cg_ear_blush',
+        protest: 'cg_flustered',
+        angry: 'cg_flustered',
+        flustered: 'cg_flustered',
+        shy: 'cg_hand_heart',
+        bliss: 'petted_bliss',
+        happy: 'petted_bliss',
+        dizzy: 'dizzy_spiral',
+        blep: 'cute_blep',
+      };
+      const tagFace = explicitFaceMatch
+        ? FACE_TAG_ALIASES[explicitFaceMatch[1].toLowerCase()] || explicitFaceMatch[1]
+        : null;
       let chosenId = null;
       let matchedIntent = 'prosodic_beat';
 
@@ -246,7 +265,8 @@ export function createCoSpeechDirector({ onTriggerGesture, onGestureLabelChange,
         gestureId: chosenId,
         intent: matchedIntent,
         holdDur: estClauseDur,
-        emotionOverride: emotion || meta?.face || 'cool_default',
+        // Null means keep Kei's default Warm Smile (`cg_sunset_smile`) while speaking!
+        emotionOverride: tagFace || emotion || meta?.face || null,
       });
 
       timeCursor += estClauseDur;
@@ -270,7 +290,8 @@ export function createCoSpeechDirector({ onTriggerGesture, onGestureLabelChange,
         gestureId: meta.id,
         alpha: effectiveAlpha,
         speed: meta.speed,
-        face: faceOverride || meta.face || 'cool_default',
+        // Only override face if an explicit face trigger is set; otherwise Warm Smile stays active while speaking!
+        face: faceOverride || meta.face || null,
         faceDuration: faceHoldSec,
         intent,
         label: meta.label,

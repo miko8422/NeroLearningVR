@@ -133,65 +133,63 @@ export function buildKeiCGClips(vrm) {
       [-1.2, -1.0, -1.0],
     ]);
 
-    // Coat-clear shoulders & feminine A-pose arms (hands rest at |x| ≈ 0.35m, z ≈ +0.12m,
-    // completely clear of her 0.213m coat/skirt wall, softly breathing in secondary motion!)
+    // Natural relaxed downward arm hang (`uz = ±70°`, soft 7° elbow unlock, neutral wrist drape
+    // so arms lean naturally straight down along her sides without flaring out high!)
     addBoneTrack(tracks, vrm, 'leftShoulder', times, [
-      [0, -2, 2],
-      [0, -2, 0.5],
-      [0, -2, 2],
-      [0, -2, 0.5],
-      [0, -2, 2],
+      [0, -1, 1.5],
+      [0, -1, 0.5],
+      [0, -1, 1.5],
+      [0, -1, 0.5],
+      [0, -1, 1.5],
     ]);
     addBoneTrack(tracks, vrm, 'rightShoulder', times, [
-      [0, 2, -2],
-      [0, 2, -0.5],
-      [0, 2, -2],
-      [0, 2, -0.5],
-      [0, 2, -2],
+      [0, 1, -1.5],
+      [0, 1, -0.5],
+      [0, 1, -1.5],
+      [0, 1, -0.5],
+      [0, 1, -1.5],
     ]);
     addBoneTrack(tracks, vrm, 'leftUpperArm', times, [
-      [-5, -6, -58],
-      [-6.5, -7, -56.5],
-      [-5, -6, -58.5],
-      [-6.5, -7, -56.5],
-      [-5, -6, -58],
+      [-2, -3, -70],
+      [-3, -3.5, -69],
+      [-2, -3, -70.5],
+      [-3, -3.5, -69],
+      [-2, -3, -70],
     ]);
     addBoneTrack(tracks, vrm, 'rightUpperArm', times, [
-      [-5, 6, 58],
-      [-6.5, 7, 56.5],
-      [-5, 6, 58.5],
-      [-6.5, 7, 56.5],
-      [-5, 6, 58],
+      [-2, 3, 70],
+      [-3, 3.5, 69],
+      [-2, 3, 70.5],
+      [-3, 3.5, 69],
+      [-2, 3, 70],
     ]);
     addBoneTrack(tracks, vrm, 'leftLowerArm', times, [
-      [14, -15, 13],
-      [16, -16, 15],
-      [14, -15, 13],
-      [16, -16, 15],
-      [14, -15, 13],
+      [7, -8, 5],
+      [8.5, -9, 6],
+      [7, -8, 5],
+      [8.5, -9, 6],
+      [7, -8, 5],
     ]);
     addBoneTrack(tracks, vrm, 'rightLowerArm', times, [
-      [14, 15, -13],
-      [16, 16, -15],
-      [14, 15, -13],
-      [16, 16, -15],
-      [14, 15, -13],
+      [7, 8, -5],
+      [8.5, 9, -6],
+      [7, 8, -5],
+      [8.5, 9, -6],
+      [7, 8, -5],
     ]);
-    // Slight outward wrist supination so fingers drape gracefully along her outer silhouette
-    // instead of pointing inward toward her thighs!
     addBoneTrack(tracks, vrm, 'leftHand', times, [
-      [-4, 10, 10],
-      [-6, 12, 12],
-      [-4, 10, 10],
-      [-6, 12, 12],
-      [-4, 10, 10],
+      [-2, 5, 4],
+      [-3, 6, 5],
+      [-2, 5, 4],
+      [-3, 6, 5],
+      [-2, 5, 4],
     ]);
     addBoneTrack(tracks, vrm, 'rightHand', times, [
-      [-4, -10, -10],
-      [-6, -12, -12],
-      [-4, -10, -10],
-      [-6, -12, -12],
-      [-4, -10, -10],
+      [-2, -5, -4],
+      [-3, -6, -5],
+      [-2, -5, -4],
+      [-3, -6, -5],
+      [-2, -5, -4],
     ]);
 
     // Natural unlocked knees & relaxed feminine leg stance
@@ -365,18 +363,18 @@ export function buildKeiCGClips(vrm) {
       [-28, 52, -44],
     ]);
 
-    // Left arm resting cleanly outside her coat hem (`-58°` coat-clear A-pose!)
+    // Left arm hanging naturally down (`-70°`)
     addBoneTrack(tracks, vrm, 'leftUpperArm', times, [
-      [-5, -6, -58],
-      [-7, -7, -56],
-      [-5, -6, -58],
+      [-2, -3, -70],
+      [-3, -4, -69],
+      [-2, -3, -70],
     ]);
     addBoneTrack(tracks, vrm, 'leftLowerArm', times, [
-      [15, -15, 13],
-      [18, -16, 15],
-      [15, -15, 13],
+      [7, -8, 5],
+      [9, -9, 6],
+      [7, -8, 5],
     ]);
-    addBoneTrack(tracks, vrm, 'leftHand', times, times.map(() => [-4, 10, 10]));
+    addBoneTrack(tracks, vrm, 'leftHand', times, times.map(() => [-2, 5, 4]));
 
     addBoneTrack(tracks, vrm, 'leftUpperLeg', times, times.map(() => [-2, -3, -2]));
     addBoneTrack(tracks, vrm, 'rightUpperLeg', times, times.map(() => [-3, 3, 2]));

@@ -175,18 +175,14 @@ export function createXRSpatialController({
       ctrl,
       rayLine,
       hitDot,
-      selecting: false,
-      downTime: 0,
-      downAvatarZone: null,
-      grabDistance: 0.6,
-      grabOffset: new THREE.Vector3(),
-      isRayDragging: false,
     };
-
-    ctrl.addEventListener('selectstart', () => onControllerSelectStart(state));
-    ctrl.addEventListener('selectend', () => onControllerSelectEnd(state));
     return state;
   });
+
+  // Tracks active thumb-index kneads (`selectstart` -> `selectend`) across ALL XRInputSources,
+  // including Vision-Pro-style `transient-pointer` (eye-gaze + thumb/index knead, which spawns
+  // dynamically as inputSource #2+) as well as `tracked-pointer` hand rays!
+  const activeKneadSelections = new Map(); // XRInputSource -> selectionState
 
   // Active direct bare-hand grab state
   let directGrabHandIdx = -1;
@@ -473,21 +469,33 @@ export function createXRSpatialController({
   const rayOrigin = new THREE.Vector3();
   const rayDir = new THREE.Vector3();
 
-  function setRayFromController(ctrl) {
-    tempMat4.identity().extractRotation(ctrl.matrixWorld);
-    rayOrigin.setFromMatrixPosition(ctrl.matrixWorld);
+  function setRayFromMatrix(mat4) {
+    tempMat4.identity().extractRotation(mat4);
+    rayOrigin.setFromMatrixPosition(mat4);
     rayDir.set(0, 0, -1).applyMatrix4(tempMat4).normalize();
     raycaster.set(rayOrigin, rayDir);
   }
 
-  function solveSurfaceHitForController(cState, xrFrame, refSpace) {
-    setRayFromController(cState.ctrl);
+  function setRayFromController(ctrl) {
+    // Force matrixWorld sync since Three.js WebXRController sets matrixAutoUpdate = false!
+    ctrl.updateMatrixWorld(true);
+    setRayFromMatrix(ctrl.matrixWorld);
+  }
 
-    // Priority 1: Native WebXR Hit-Test for this controller's targetRaySpace
-    if (xrFrame && refSpace && controllerHitTestSources.has(cState.idx)) {
+  function setRayFromInputSource(inputSource, xrFrame, refSpace) {
+    if (!inputSource?.targetRaySpace || !xrFrame || !refSpace) return false;
+    const pose = xrFrame.getPose(inputSource.targetRaySpace, refSpace);
+    if (!pose) return false;
+    const mat = new THREE.Matrix4().fromArray(pose.transform.matrix);
+    setRayFromMatrix(mat);
+    return true;
+  }
+
+  function solveSurfaceHitFromCurrentRay(xrFrame = null, refSpace = null, hitTestSource = null) {
+    // Priority 1: Native WebXR Hit-Test if available for this ray
+    if (xrFrame && refSpace && hitTestSource) {
       try {
-        const src = controllerHitTestSources.get(cState.idx);
-        const results = xrFrame.getHitTestResults(src);
+        const results = xrFrame.getHitTestResults(hitTestSource);
         if (results.length > 0) {
           const pose = results[0].getPose(refSpace);
           if (pose) {
@@ -511,7 +519,7 @@ export function createXRSpatialController({
       }
     }
 
-    // Priority 3: Raycast visible virtual desk platforms if enabled
+    // Priority 3: Raycast Kei's active walkable surface (or visible virtual desk platforms)
     const walkHit = deskPlatforms.raycastWalkSurface(raycaster);
     if (walkHit) {
       return walkHit.point.clone();
@@ -521,7 +529,6 @@ export function createXRSpatialController({
     // Ensures placement ALWAYS works even before running PICO OS Room Setup!
     if (rayDir.y < -0.06) {
       const currentY = avatarManager.anchor.position.y;
-      // If looking steeply down toward the floor, allow floor placement (`y = 0`); otherwise table height
       const targetY = rayDir.y < -0.68 && rayOrigin.y > 1.0 ? 0.0 : currentY;
       const t = (targetY - rayOrigin.y) / rayDir.y;
       if (t > 0.22 && t < 3.5) {
@@ -534,6 +541,12 @@ export function createXRSpatialController({
     }
 
     return null;
+  }
+
+  function solveSurfaceHitForController(cState, xrFrame, refSpace) {
+    setRayFromController(cState.ctrl);
+    const hts = controllerHitTestSources.get(cState.idx) || null;
+    return solveSurfaceHitFromCurrentRay(xrFrame, refSpace, hts);
   }
 
   function finishAvatar3DDrop(dropPos) {
@@ -578,78 +591,82 @@ export function createXRSpatialController({
     slateDirty = true;
   }
 
-  function onControllerSelectStart(cState) {
+  function onSessionSelectStart(xrEvent) {
     if (!activeSession) return;
-    cState.selecting = true;
-    cState.downTime = performance.now();
-    cState.downAvatarZone = null;
-    cState.isRayDragging = false;
+    const refSpace = renderer.xr.getReferenceSpace();
+    const inputSource = xrEvent.inputSource;
 
-    setRayFromController(cState.ctrl);
+    // Extract exact live ray right at the moment of thumb + index knead (`transient-pointer` or `tracked-pointer`!)
+    if (!setRayFromInputSource(inputSource, xrEvent.frame, refSpace)) {
+      // Fallback to viewer camera ray if runtime omits targetRaySpace pose
+      const xrCam = renderer.xr.getCamera();
+      xrCam.updateMatrixWorld(true);
+      setRayFromMatrix(xrCam.matrixWorld);
+    }
 
-    // 1. Check 3D Floating Control Slate Button Click
+    // 1. Check 3D Floating Control Slate Button Knead-Click
     const slateHits = raycaster.intersectObject(slateMesh, false);
     if (slateHits.length > 0) {
       const btn = findSlateButtonAtUV(slateHits[0].uv);
       if (btn) {
         executeSlateAction(btn.id);
-        cState.selecting = false;
         return;
       }
     }
 
-    // 2. Check Avatar Hitbox (Ray Poke / Ray Collar-Drag!)
+    // 2. Check Avatar Hitbox (Quick Knead = Pet/Poke; Hold Knead = 3D Collar-Drag!)
     const avatarHits = raycaster.intersectObjects(avatarManager.hitboxes, false);
     if (avatarHits.length > 0) {
       const hit = avatarHits[0];
-      cState.downAvatarZone = hit.object.userData.zone || 'body';
-      cState.grabDistance = Math.max(0.28, Math.min(2.5, hit.distance));
-      cState.grabOffset.subVectors(avatarManager.anchor.position, hit.point);
+      activeKneadSelections.set(inputSource, {
+        downTime: performance.now(),
+        downAvatarZone: hit.object.userData.zone || 'body',
+        grabDistance: Math.max(0.28, Math.min(2.5, hit.distance)),
+        grabOffset: new THREE.Vector3().subVectors(avatarManager.anchor.position, hit.point),
+        isRayDragging: false,
+      });
       return;
     }
 
-    // 3. Surface Placement Mode: Place Kei onto the Holographic Reticle!
-    if (placeSurfaceMode && reticleValid) {
-      placeKeiOnRealPoint(reticleTargetPos, true);
-      placeSurfaceMode = false;
-      statusBanner = '✅ Placed on real surface! Pet head, drag collar, or pinch to walk.';
-      slateDirty = true;
-      cState.selecting = false;
-      return;
-    }
-
-    // 4. Pinch-to-Walk on Kei's Active Surface!
-    const surfHit = deskPlatforms.raycastWalkSurface(raycaster);
-    if (surfHit) {
-      animController.walkToPoint(surfHit.point, surfHit.platform);
-      statusBanner = '🚶 Kei is walking to your pinched spot!';
-      slateDirty = true;
-      cState.selecting = false;
-    }
-  }
-
-  function onControllerSelectEnd(cState) {
-    if (!cState.selecting) return;
-    const elapsed = performance.now() - cState.downTime;
-
-    if (cState.isRayDragging) {
-      finishAvatar3DDrop(avatarManager.anchor.position.clone());
-    } else if (cState.downAvatarZone) {
-      if (elapsed < 280) {
-        if (cState.downAvatarZone === 'head') {
-          animController.triggerPet();
-          statusBanner = '💖 Headpat via hand ray!';
-        } else {
-          animController.triggerPoke();
-          statusBanner = '💢 Poked Kei! (>︿<)';
-        }
+    // 3. Surface Placement Mode: Place Kei where you are looking/pointing when you knead!
+    if (placeSurfaceMode) {
+      const exactHit = solveSurfaceHitFromCurrentRay(xrEvent.frame, refSpace, null) || (reticleValid ? reticleTargetPos : null);
+      if (exactHit) {
+        placeKeiOnRealPoint(exactHit, true);
+        placeSurfaceMode = false;
+        statusBanner = '✅ Placed! Knead inside ring to walk, or knead-hold Kei to move.';
         slateDirty = true;
+        return;
       }
     }
 
-    cState.selecting = false;
-    cState.downAvatarZone = null;
-    cState.isRayDragging = false;
+    // 4. Knead-to-Walk on Kei's Active Surface!
+    const surfHit = deskPlatforms.raycastWalkSurface(raycaster);
+    if (surfHit) {
+      animController.walkToPoint(surfHit.point, surfHit.platform);
+      statusBanner = '🚶 Kei is walking to where you kneaded!';
+      slateDirty = true;
+    }
+  }
+
+  function onSessionSelectEnd(xrEvent) {
+    const sel = activeKneadSelections.get(xrEvent.inputSource);
+    if (!sel) return;
+    activeKneadSelections.delete(xrEvent.inputSource);
+
+    const elapsed = performance.now() - sel.downTime;
+    if (sel.isRayDragging) {
+      finishAvatar3DDrop(avatarManager.anchor.position.clone());
+    } else if (sel.downAvatarZone && elapsed < 300) {
+      if (sel.downAvatarZone === 'head') {
+        animController.triggerPet();
+        statusBanner = '💖 Headpat via thumb-index knead!';
+      } else {
+        animController.triggerPoke();
+        statusBanner = '💢 Poked Kei! (>︿<)';
+      }
+      slateDirty = true;
+    }
   }
 
   // =========================================================================
@@ -694,11 +711,18 @@ export function createXRSpatialController({
       }
     };
 
+    session.addEventListener('selectstart', onSessionSelectStart);
+    session.addEventListener('selectend', onSessionSelectEnd);
     session.addEventListener('inputsourceschange', syncInputHitTestSources);
     syncInputHitTestSources();
   }
 
   function detachSession(desktopCamera) {
+    if (activeSession) {
+      activeSession.removeEventListener('selectstart', onSessionSelectStart);
+      activeSession.removeEventListener('selectend', onSessionSelectEnd);
+    }
+    activeKneadSelections.clear();
     activeSession = null;
     xrRoot.visible = false;
     reticle.visible = false;
@@ -934,38 +958,39 @@ export function createXRSpatialController({
     jointMesh.instanceMatrix.needsUpdate = true;
 
     // -----------------------------------------------------------------------
-    // B. CONTROLLER / HAND-PINCH AIM RAYS, DISTANCE COLLAR-DRAG & RETICLE
+    // B. KNEAD-HOLD 3D COLLAR-DRAG (Works for `transient-pointer` & `tracked-pointer`!)
+    // -----------------------------------------------------------------------
+    if (activeKneadSelections.size > 0 && directGrabHandIdx === -1) {
+      for (const [inputSource, sel] of activeKneadSelections.entries()) {
+        if (!setRayFromInputSource(inputSource, xrFrame, refSpace)) continue;
+        const heldMs = performance.now() - sel.downTime;
+        if (!sel.isRayDragging && heldMs > 210) {
+          sel.isRayDragging = true;
+          animController.startDrag();
+          statusBanner = '🤏 Knead-dragging Kei! Move gaze/hand & release to drop.';
+          slateDirty = true;
+        }
+        if (sel.isRayDragging) {
+          const rayPt = rayOrigin.clone().addScaledVector(rayDir, sel.grabDistance).add(sel.grabOffset);
+          rayPt.y = Math.max(-0.2, Math.min(2.4, rayPt.y));
+          avatarManager.anchor.position.lerp(rayPt, Math.min(1, dt * 18.0));
+        }
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // C. AIM RAYS, SLATE HOVER & HOLOGRAPHIC PLACEMENT RETICLE
     // -----------------------------------------------------------------------
     let nextHoverBtn = null;
     let bestReticlePt = null;
 
     for (const cState of controllers) {
       setRayFromController(cState.ctrl);
-      const hasPose = rayOrigin.lengthSq() > 0.0001;
+      const hasPose = cState.ctrl.visible && rayOrigin.lengthSq() > 0.0001;
       cState.rayLine.visible = hasPose;
       if (!hasPose) {
         cState.hitDot.visible = false;
         continue;
-      }
-
-      // Distance Ray Collar-Drag (when holding pinch on Kei > 210ms)
-      if (cState.selecting && cState.downAvatarZone && directGrabHandIdx === -1) {
-        const heldMs = performance.now() - cState.downTime;
-        if (!cState.isRayDragging && heldMs > 210) {
-          cState.isRayDragging = true;
-          animController.startDrag();
-          statusBanner = '🤏 Ray-dragging Kei! Aim at any shelf/table & release.';
-          slateDirty = true;
-        }
-        if (cState.isRayDragging) {
-          const rayPt = rayOrigin.clone().addScaledVector(rayDir, cState.grabDistance).add(cState.grabOffset);
-          rayPt.y = Math.max(-0.2, Math.min(2.4, rayPt.y));
-          avatarManager.anchor.position.lerp(rayPt, Math.min(1, dt * 18.0));
-          cState.rayLine.scale.z = cState.grabDistance;
-          cState.hitDot.position.copy(avatarManager.anchor.position);
-          cState.hitDot.visible = true;
-          continue;
-        }
       }
 
       // Hover check on 3D Floating Control Slate
@@ -1003,23 +1028,11 @@ export function createXRSpatialController({
       }
     }
 
-    // Fallback to viewer center hit-test if no hand ray hit a surface yet while in Place Mode
-    if (placeSurfaceMode && !bestReticlePt && viewerHitTestSource && xrFrame && refSpace) {
-      try {
-        const vResults = xrFrame.getHitTestResults(viewerHitTestSource);
-        if (vResults.length > 0) {
-          const pose = vResults[0].getPose(refSpace);
-          if (pose) {
-            bestReticlePt = new THREE.Vector3(
-              pose.transform.position.x,
-              pose.transform.position.y,
-              pose.transform.position.z
-            );
-          }
-        }
-      } catch {
-        // Ignore
-      }
+    // Fallback to viewer gaze center ray when PICO Space uses Vision-Pro-style gaze + knead (`transient-pointer`)
+    if (placeSurfaceMode && !bestReticlePt) {
+      xrCam.updateMatrixWorld(true);
+      setRayFromMatrix(xrCam.matrixWorld);
+      bestReticlePt = solveSurfaceHitFromCurrentRay(xrFrame, refSpace, viewerHitTestSource);
     }
 
     if (placeSurfaceMode && bestReticlePt) {

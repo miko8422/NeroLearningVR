@@ -8,6 +8,9 @@
     "dev:lan": "npm --prefix unlimited-void-domain run dev:lan",
     "dev:wifi": "npm --prefix unlimited-void-domain run dev:wifi",
     "dev:kei": "npm --prefix kei-spatial-agent run dev",
+    "wifi:hub": "npm --prefix pico-wifi-debug start",
+    "wifi:status": "npm --prefix pico-wifi-debug run status",
+    "wifi:usb-to-wifi": "npm --prefix pico-wifi-debug run usb-to-wifi",
     "build": "npm --prefix unlimited-void-domain run build",
     "build:kei": "npm --prefix kei-spatial-agent run build",
     "preview": "npm --prefix unlimited-void-domain run preview"

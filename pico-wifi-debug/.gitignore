@@ -1,0 +1,5 @@
+node_modules/
+config/device-state.json
+*.local
+*.log
+.DS_Store

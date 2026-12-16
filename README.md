@@ -22,6 +22,11 @@ Spatial Computing, WebXR, and AI-driven VR experiments built for **PICO Space Pr
 - **Real-Time Viseme & 40-Clip Co-Speech Engine (`window.keiSpeech`):** WebAudio 1024-bin FFT formant vowel lip-sync (`あ/い/う/え/お`) + prosody beat/pause extraction driving 40 collision-free upper-body conversational clips (`13` channel-isolated mocap head/torso clips, `6` coat-projected mocap hand clips, and `21` bespoke multi-phase micro-gestures), ready to plug straight into external TTS / `MikuDance` / Realtime PCM voice streams.
 - **PICO Space Pro Pure Finger-Touch AR (`immersive-ar`):** Zero-controller, zero-false-trigger physical finger push-buttons (front-to-back hysteresis + draggable 3D floating panel), bare-hand head petting, body poking, 3D collar pinch-drag onto real room tables/shelves, and fingertip desk-tap walking.
 
+### 3. [`pico-wifi-debug/`](./pico-wifi-debug)
+**Zero-Dependency Wireless ADB & 30W Charging Dev Toolkit for PICO Space Pro (PICO OS 6)**
+- **Solves 30W Headset Battery Drain & Windows `adb mdns 0.0.0` Bugs:** Auto-discovers PICO headsets across any subnet via direct RFC-6762 `_picoxrss2._tcp` mDNS + ARP, pins a detached `adb` server alive with an auto-reconnect watchdog, and switches USB → Wi-Fi (`port 5555`) in one click so you can develop wirelessly on a 30W wall charger.
+- **Web Dashboard (`http://localhost:8780`) & Cross-Platform CLI:** Includes wireless `adb reverse` WebXR `localhost` port tunneling (no self-signed HTTPS prompts!), wireless `.apk` installer, battery/charger telemetry, and wireless `logcat`.
+
 ## Quick Start
 
 ```bash
@@ -30,6 +35,9 @@ npm run dev
 
 # Subproject 2: Tendō Kei Spatial Companion & Co-Speech Studio (http://localhost:5175)
 npm run dev:kei
+
+# Subproject 3: PICO Wireless ADB & 30W Charging Dev Hub (http://localhost:8780)
+npm run wifi:hub
 ```
 
 ### Testing `kei-spatial-agent` on Wired PICO Space Pro (USB)

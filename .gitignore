@@ -1,5 +1,6 @@
 **/node_modules/
 **/dist/
 **/public/models/kei*
+**/config/device-state.json
 .DS_Store
 *.local

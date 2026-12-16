@@ -1,0 +1,33 @@
+{
+  "name": "pico-wifi-debug",
+  "version": "1.0.0",
+  "license": "MIT",
+  "type": "module",
+  "description": "Zero-dependency Wireless ADB & WebXR Dev Toolkit for PICO Space Pro (PICO OS 6) and PICO 4 Ultra — solves 30W charger battery drain, Windows mDNS 0.0.0 discovery bugs, and dropped wireless ADB sessions.",
+  "bin": {
+    "pico-wifi-debug": "./src/cli.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "status": "node src/cli.mjs status",
+    "scan": "node src/cli.mjs scan",
+    "usb-to-wifi": "node src/cli.mjs usb-to-wifi",
+    "connect": "node src/cli.mjs connect",
+    "pair": "node src/cli.mjs pair",
+    "reverse": "node src/cli.mjs reverse",
+    "logcat": "node src/cli.mjs logcat"
+  },
+  "keywords": [
+    "pico",
+    "pico-space-pro",
+    "pico-os-6",
+    "pico-4-ultra",
+    "wireless-adb",
+    "webxr",
+    "vr",
+    "mixed-reality"
+  ]
+}
